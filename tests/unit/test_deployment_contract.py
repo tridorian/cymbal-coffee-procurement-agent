@@ -122,10 +122,15 @@ def test_pr_checks_includes_compliance_mcp_job():
 
 
 def test_deploy_workflow_grants_discovery_engine_access():
-    """deploy.yml must grant Discovery Engine service agent Cloud Run invoker and IAP access."""
+    """deploy.yml must split IAM-only A2A backend + IAP dashboard portal and bind invoker IAM."""
     raw = (REPO_ROOT / ".github" / "workflows" / "deploy.yml").read_text(
         encoding="utf-8"
     )
+    assert "A2A_SERVICE" in raw
+    assert "--no-iap" in raw
+    assert "BACKEND_AGENT_URL=${A2A_URL}" in raw
+    assert "DASHBOARD_SA" in raw
+    assert "${A2A_URL}/a2a/app" in raw
     assert "gcp-sa-discoveryengine.iam.gserviceaccount.com" in raw
     assert "roles/run.invoker" in raw
     assert "roles/iap.httpsResourceAccessor" in raw

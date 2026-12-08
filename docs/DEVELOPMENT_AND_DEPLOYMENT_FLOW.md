@@ -2,7 +2,7 @@
 
 This document defines the standardized development, testing, pull request (PR), and automated deployment workflow for both Gemini Enterprise experiences in `tridorian/cymbal-coffee-procurement-agent`:
 
-1. **Demo 1 (Existing) — Procurement & Inventory Agent (`app/`)** — Python ADK/A2A/A2UI Cloud Run service (`cymbal-coffee-procurement-dashboard`), preserved intact.
+1. **Demo 1 (Existing) — Procurement & Inventory Agent (`app/`)** — Python ADK/A2A/A2UI two-service Cloud Run split from one image: IAM-only A2A backend (`cymbal-coffee-procurement-agent`) for Gemini Enterprise Chat & Workflow Builder + Direct-IAP browser Control Panel (`cymbal-coffee-procurement-dashboard`) proxying `/api/*` via OIDC.
 2. **Demo 2 (New) — Compliance & Packaging Workbench (`mcp_compliance_app/`)** — TypeScript/React SEP-1865 MCP App Cloud Run service (`cymbal-compliance-mcp`), added alongside Demo 1.
 
 ---
@@ -17,7 +17,7 @@ graph TD
     D -->|gitleaks + actionlint + unit tests + Docker smoke| E["PR Approved & Merged to main"]
     E -->|app/ changes| F[".github/workflows/deploy.yml"]
     E -->|mcp_compliance_app/ changes| G[".github/workflows/deploy-compliance-mcp.yml"]
-    F -->|WIF Cloud Run + Discovery Engine REST API| H["cymbal-coffee-procurement-dashboard + GE A2A Agent"]
+    F -->|WIF Cloud Run + Discovery Engine REST API| H["cymbal-coffee-procurement-agent (IAM A2A) + dashboard (IAP)"]
     G -->|WIF Cloud Run + Discovery Engine Invoker IAM| I["cymbal-compliance-mcp + GE Custom MCP Data Store"]
 ```
 
@@ -65,9 +65,9 @@ Open a **Draft PR** (`gh pr create --draft`) targeting `main`. `.github/workflow
 Both deployment workflows authenticate via keyless **Workload Identity Federation (WIF)** using repository variables (`GCP_PROJECT_ID=gemini-ent-playground`, `GCP_PROJECT_NUMBER=536372737225`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`):
 
 ### A. Procurement Agent (`.github/workflows/deploy.yml`)
-1. Deploys `cymbal-coffee-procurement-dashboard` (`--no-allow-unauthenticated`, `--min-instances 0`, `--memory 2Gi`) to `us-central1`.
-2. Verifies Cloud Run Ready condition, probes `/health` (IAP-aware), and extracts the live A2A agent card.
-3. Registers/updates the A2A agent in Gemini Enterprise (`cymbal-coffee-ge_1795523894616`) via the Discovery Engine `v1alpha` REST API and enforces `"sharingConfig": { "scope": "ALL_USERS" }`.
+1. Builds one image and deploys the **IAM-only A2A backend** `cymbal-coffee-procurement-agent` (`--no-allow-unauthenticated --no-iap --min-instances 0 --max-instances 3 --memory 2Gi --cpu 2`) to `us-central1`, granting `roles/run.invoker` to `service-536372737225@gcp-sa-discoveryengine.iam.gserviceaccount.com` (for GE Chat & Workflow Builder) and the dashboard runtime service account.
+2. Deploys the **Direct-IAP browser Control Panel** `cymbal-coffee-procurement-dashboard` (`--no-allow-unauthenticated`, preserving `--iap` for `@tridorian.com` zero-CLI SSO) with `BACKEND_AGENT_URL` pointed at `cymbal-coffee-procurement-agent` so `/api/*` requests proxy cleanly using a Google OIDC ID token.
+3. Verifies `cymbal-coffee-procurement-agent` `/health`, extracts the live A2A agent card from `/a2a/app/.well-known/agent-card.json` using an audience-scoped identity token, and registers/patches the A2A agent (`12250896375263118891`) in Gemini Enterprise (`cymbal-coffee-ge_1795523894616`) via the Discovery Engine `v1alpha` REST API with `"sharingConfig": { "scope": "ALL_USERS" }`.
 
 ### B. Compliance MCP App (`.github/workflows/deploy-compliance-mcp.yml`)
 1. Runs `npm ci && npm run build && npm test`.

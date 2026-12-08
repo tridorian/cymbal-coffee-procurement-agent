@@ -4,6 +4,7 @@
   "cloud_run_service": "cymbal-coffee-procurement-dashboard",
   "cloud_run_region": "us-central1",
   "cloud_run_url": "https://cymbal-coffee-procurement-dashboard-536372737225.us-central1.run.app",
+  "a2a_backend_service": "cymbal-coffee-procurement-agent",
   "compliance_mcp_service": "cymbal-compliance-mcp",
   "compliance_mcp_region": "us-central1",
   "gemini_enterprise_engine_id": "cymbal-coffee-ge_1795523894616",

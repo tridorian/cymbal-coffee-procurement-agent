@@ -1,6 +1,7 @@
 import os
 from unittest.mock import MagicMock
 
+import aiohttp
 import pytest
 
 os.environ.setdefault("GOOGLE_CLOUD_PROJECT", "gemini-ent-playground")
@@ -8,7 +9,12 @@ os.environ.setdefault("GCP_PROJECT", "gemini-ent-playground")
 
 from fastapi.testclient import TestClient
 
-from app.fast_api_app import _resolve_app_url, app
+from app.fast_api_app import (
+    _backend_agent_url,
+    _fetch_backend_id_token,
+    _resolve_app_url,
+    app,
+)
 
 client = TestClient(app)
 
@@ -146,3 +152,159 @@ async def test_app_lifespan(monkeypatch):
         async for event in app.state.runner.run_async():
             events.append(event)
         assert len(events) == 1
+
+
+class _FakeUpstreamResponse:
+    def __init__(self, status: int, body: bytes, content_type: str = "application/json"):
+        self.status = status
+        self._body = body
+        self.headers = {"Content-Type": content_type}
+
+    async def read(self) -> bytes:
+        return self._body
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+
+def test_backend_agent_url_helper(monkeypatch):
+    monkeypatch.delenv("BACKEND_AGENT_URL", raising=False)
+    assert _backend_agent_url() is None
+
+    monkeypatch.setenv("BACKEND_AGENT_URL", "   ")
+    assert _backend_agent_url() is None
+
+    monkeypatch.setenv(
+        "BACKEND_AGENT_URL",
+        "https://cymbal-coffee-procurement-agent.run.app/",
+    )
+    assert _backend_agent_url() == "https://cymbal-coffee-procurement-agent.run.app"
+
+
+def test_fetch_backend_id_token_skips_in_mock_mode(monkeypatch):
+    called = False
+
+    def fake_fetch(_req, _aud):
+        nonlocal called
+        called = True
+        return "real-oidc-token"
+
+    monkeypatch.setattr("app.fast_api_app.google.oauth2.id_token.fetch_id_token", fake_fetch)
+    monkeypatch.setenv("MOCK_LLM_FOR_TEST", "TRUE")
+    assert _fetch_backend_id_token("https://backend.example") is None
+    assert called is False
+
+    monkeypatch.delenv("MOCK_LLM_FOR_TEST", raising=False)
+    assert _fetch_backend_id_token("https://backend.example") == "real-oidc-token"
+    assert called is True
+
+
+def test_api_proxy_forwards_get_post_and_oidc_token(monkeypatch):
+    """When BACKEND_AGENT_URL is set, /api/* requests proxy via aiohttp with OIDC token."""
+    captured: list[dict] = []
+
+    class _FakeSession:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def request(self, method, url, headers=None, data=None):
+            captured.append(
+                {
+                    "method": method,
+                    "url": url,
+                    "headers": dict(headers or {}),
+                    "data": data,
+                }
+            )
+            if "progress-bar" in url:
+                return _FakeUpstreamResponse(
+                    200, b"<svg>proxied</svg>", content_type="image/svg+xml"
+                )
+            return _FakeUpstreamResponse(
+                201,
+                b'{"proxied": true, "status": "ok"}',
+                content_type="application/json",
+            )
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+    monkeypatch.setenv(
+        "BACKEND_AGENT_URL",
+        "https://cymbal-coffee-procurement-agent-536372737225.us-central1.run.app/",
+    )
+    monkeypatch.delenv("MOCK_LLM_FOR_TEST", raising=False)
+    monkeypatch.setattr(
+        "app.fast_api_app.google.oauth2.id_token.fetch_id_token",
+        lambda _req, aud: f"oidc-for-{aud}",
+    )
+    monkeypatch.setattr("app.fast_api_app.aiohttp.ClientSession", _FakeSession)
+
+    # Non-/api route (/health) stays local even when BACKEND_AGENT_URL is set
+    res_health = client.get("/health")
+    assert res_health.status_code == 200
+    assert len(captured) == 0
+
+    # GET /api/* forwards query string and preserves upstream Content-Type
+    res_svg = client.get("/api/progress-bar?percent=25&status=warning")
+    assert res_svg.status_code == 200
+    assert res_svg.text == "<svg>proxied</svg>"
+    assert "image/svg+xml" in res_svg.headers["content-type"]
+    assert (
+        captured[0]["url"]
+        == "https://cymbal-coffee-procurement-agent-536372737225.us-central1.run.app/api/progress-bar?percent=25&status=warning"
+    )
+    assert (
+        captured[0]["headers"]["Authorization"]
+        == "Bearer oidc-for-https://cymbal-coffee-procurement-agent-536372737225.us-central1.run.app"
+    )
+
+    # POST /api/* forwards method, body, and Content-Type
+    res_post = client.post(
+        "/api/dashboard/simulation/start", json={"duration_minutes": 45}
+    )
+    assert res_post.status_code == 201
+    assert res_post.json() == {"proxied": True, "status": "ok"}
+    assert captured[1]["method"] == "POST"
+    assert b'"duration_minutes": 45' in captured[1]["data"] or b'"duration_minutes":45' in captured[1]["data"]
+    assert "application/json" in captured[1]["headers"]["Content-Type"]
+
+
+def test_api_proxy_skips_auth_header_in_mock_mode_and_handles_502(monkeypatch):
+    """In MOCK_LLM_FOR_TEST=TRUE mode no OIDC token is fetched; aiohttp errors return 502."""
+    captured_headers: list[dict] = []
+
+    class _MockModeSession:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def request(self, method, url, headers=None, data=None):
+            captured_headers.append(dict(headers or {}))
+            if "fail" in url:
+                raise aiohttp.ClientError("upstream connection refused")
+            return _FakeUpstreamResponse(200, b'{"mock": true}')
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+    monkeypatch.setenv("BACKEND_AGENT_URL", "https://agent.internal")
+    monkeypatch.setenv("MOCK_LLM_FOR_TEST", "TRUE")
+    monkeypatch.setattr("app.fast_api_app.aiohttp.ClientSession", _MockModeSession)
+
+    res_ok = client.get("/api/dashboard/data")
+    assert res_ok.status_code == 200
+    assert res_ok.json() == {"mock": True}
+    assert "Authorization" not in captured_headers[0]
+
+    res_err = client.get("/api/dashboard/fail")
+    assert res_err.status_code == 502
+    assert res_err.json()["detail"] == "Backend agent unavailable"
