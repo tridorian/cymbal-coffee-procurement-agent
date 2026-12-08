@@ -35,6 +35,7 @@ import {
   type ToolPayload,
 } from "../data/types.js";
 import { generateRecompiledDocx } from "./docxGenerator.js";
+import { operationsStore } from "../data/operationsData.js";
 import {
   complianceStore,
   type ActorContext,
@@ -282,6 +283,7 @@ export async function dispatchComplianceTool(
       return store.getAppState(rawArgs as GetAppStateArgs, actorCtx);
 
     case TOOL_NAMES.RESET_DEMO_DATA:
+      operationsStore.reset();
       return store.resetDemoData(rawArgs as ResetDemoDataArgs, actorCtx);
 
     default:
@@ -655,6 +657,145 @@ export function createComplianceMcpServer(
         actorCtx,
       );
       return toToolResult(payload);
+    },
+  );
+
+  // 11. list_cymbal_stores (read-only general operations tool)
+  server.registerTool(
+    TOOL_NAMES.LIST_CYMBAL_STORES,
+    {
+      title: "List Cymbal Coffee Stores",
+      description:
+        "Lists Cymbal Coffee Roasters retail stores, managers, cities, and current operational status.",
+      inputSchema: z.object({
+        city: z
+          .string()
+          .optional()
+          .describe("Optional city or store name filter (e.g., San Francisco)."),
+      }),
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args): Promise<CallToolResult> => {
+      const stores = operationsStore.listStores(args.city);
+      const summaryLines = stores.map(
+        (s) => `- ${s.name} (${s.store_id}) · ${s.city} · Manager: ${s.manager} · ${s.status}`,
+      );
+      return {
+        content: [
+          {
+            type: "text",
+            text: `Found ${stores.length} Cymbal Coffee store(s):\n${summaryLines.join("\n")}`,
+          },
+        ],
+        structuredContent: { stores },
+      };
+    },
+  );
+
+  // 12. get_store_inventory_status (read-only general operations tool)
+  server.registerTool(
+    TOOL_NAMES.GET_STORE_INVENTORY_STATUS,
+    {
+      title: "Get Store Inventory Status",
+      description:
+        "Checks live coffee bean, oat milk, and packaging bin telemetry across Cymbal Coffee stores.",
+      inputSchema: z.object({
+        store_id: z
+          .string()
+          .optional()
+          .describe("Optional store ID (e.g., downtown-flagship, sfo-terminal-2, or all)."),
+        status: z
+          .enum(["CRITICAL", "WARNING", "HEALTHY", "ALL"])
+          .optional()
+          .describe("Optional telemetry severity filter."),
+      }),
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args): Promise<CallToolResult> => {
+      const bins = operationsStore.getInventoryStatus(args.store_id, args.status);
+      const lines = bins.map(
+        (b) =>
+          `- [${b.status}] ${b.store_name} — ${b.item_name}: ${b.level_percent}% (${b.unit_summary})`,
+      );
+      return {
+        content: [
+          {
+            type: "text",
+            text: `Inventory telemetry (${bins.length} bin(s)):\n${lines.join("\n")}`,
+          },
+        ],
+        structuredContent: { bins },
+      };
+    },
+  );
+
+  // 13. lookup_supplier_catalog (read-only general operations tool)
+  server.registerTool(
+    TOOL_NAMES.LOOKUP_SUPPLIER_CATALOG,
+    {
+      title: "Lookup Supplier Catalog",
+      description:
+        "Searches approved Cymbal Coffee suppliers for beans, oat milk, and compliant packaging materials.",
+      inputSchema: z.object({
+        query: z.string().optional().describe("Optional SKU, item, or standard keyword."),
+        category: z
+          .enum(["Beans", "Milk", "Packaging", "ALL"])
+          .optional()
+          .describe("Optional product category filter."),
+      }),
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args): Promise<CallToolResult> => {
+      const items = operationsStore.lookupSuppliers(args.query, args.category);
+      const lines = items.map(
+        (i) =>
+          `- ${i.sku} (${i.supplier_name}): ${i.item_name} · $${i.unit_price_usd.toFixed(2)} · Lead: ${i.lead_time_hours}h · ${i.compliance_cert}`,
+      );
+      return {
+        content: [
+          {
+            type: "text",
+            text: `Approved supplier catalog (${items.length} item(s)):\n${lines.join("\n")}`,
+          },
+        ],
+        structuredContent: { items },
+      };
+    },
+  );
+
+  // 14. submit_store_purchase_order (governed write general operations tool)
+  server.registerTool(
+    TOOL_NAMES.SUBMIT_STORE_PURCHASE_ORDER,
+    {
+      title: "Submit Store Purchase Order",
+      description:
+        "Submits a confirmed replenishment purchase order for a Cymbal Coffee retail store from the approved supplier catalog.",
+      inputSchema: z.object({
+        store_id: z.string().describe("Target store ID (e.g., downtown-flagship)."),
+        sku: z.string().describe("Approved supplier SKU (e.g., SUP-MILK-OAT-20L)."),
+        quantity: z.number().int().min(1).describe("Order quantity in units."),
+        expedited: z.boolean().optional().describe("Expedite courier delivery (default true)."),
+        actor: z.string().optional().describe("Requesting manager or operator."),
+      }),
+      annotations: WRITE_ANNOTATIONS,
+    },
+    async (args): Promise<CallToolResult> => {
+      const order = operationsStore.submitPurchaseOrder({
+        store_id: args.store_id,
+        sku: args.sku,
+        quantity: args.quantity,
+        expedited: args.expedited,
+        actor: actorCtx?.actorEmail ?? args.actor,
+      });
+      return {
+        content: [
+          {
+            type: "text",
+            text: `Purchase Order ${order.po_id} confirmed for ${order.store_id}: ${order.quantity}x ${order.item_name} (${order.sku}).`,
+          },
+        ],
+        structuredContent: { order },
+      };
     },
   );
 

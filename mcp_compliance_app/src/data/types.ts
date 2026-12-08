@@ -255,6 +255,10 @@ export const TOOL_NAMES = {
   EXPORT_RECOMPILED_DOCX: "export_recompiled_docx",
   GET_APP_STATE: "get_app_state",
   RESET_DEMO_DATA: "reset_demo_data",
+  LIST_CYMBAL_STORES: "list_cymbal_stores",
+  GET_STORE_INVENTORY_STATUS: "get_store_inventory_status",
+  LOOKUP_SUPPLIER_CATALOG: "lookup_supplier_catalog",
+  SUBMIT_STORE_PURCHASE_ORDER: "submit_store_purchase_order",
 } as const;
 
 export type ToolName = (typeof TOOL_NAMES)[keyof typeof TOOL_NAMES];
