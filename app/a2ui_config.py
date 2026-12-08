@@ -580,11 +580,24 @@ def _v08_components_for_composite(component: dict[str, Any]) -> list[dict[str, A
         return [{"id": cid, "component": {"Divider": {"axis": "horizontal"}}}]
 
     if ctype == "MaterialIcon":
+        v08_icon_map = {
+            "warning": "warning",
+            "notifications_active": "notifications",
+            "notifications": "notifications",
+            "check_circle": "check",
+            "trending_down": "info",
+            "mark_email_read": "mail",
+            "local_shipping": "send",
+            "build_circle": "settings",
+            "bar_chart": "info",
+        }
+        raw_icon = str(component.get("icon", "info"))
+        mapped_icon = v08_icon_map.get(raw_icon, "info")
         return [
             {
                 "id": cid,
                 "component": {
-                    "Icon": {"name": _v08_dynamic_value(component.get("icon", "info"))}
+                    "Icon": {"name": _v08_dynamic_value(mapped_icon)}
                 },
             }
         ]

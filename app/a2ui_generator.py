@@ -541,6 +541,7 @@ def build_delivery_tracking_card(
     item: str = "Barista Edition Oat Milk",
     eta: str = "15 min away",
     carrier: str = "Pacific Express Courier",
+    driver: str = "Marcus V.",
 ) -> list[dict[str, Any]]:
     """Build Live Delivery Tracking Card (Card 5) using Material Stepper."""
     components = [
@@ -605,6 +606,7 @@ def build_delivery_tracking_card(
             ],
             "rows": [
                 {"k": "Cargo", "v": f"{item} (Expedited)"},
+                {"k": "Carrier & Driver", "v": f"{carrier} ({driver})"},
                 {"k": "Destination", "v": store},
                 {"k": "Estimated Arrival", "v": eta},
             ],
