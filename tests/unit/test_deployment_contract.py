@@ -81,6 +81,10 @@ def test_deploy_compliance_mcp_workflow_contract():
     assert "--min-instances 1" in raw
     assert "gcp-sa-discoveryengine.iam.gserviceaccount.com" in raw
     assert "roles/run.invoker" in raw
+    assert "GE_APP_ID" in raw
+    assert "dataConnector" in raw
+    assert "connectors.googleapis.com" in raw
+    assert "secretmanager.googleapis.com" in raw
     assert "hackathon-y26" not in raw
     assert "922201496337" not in raw
 
