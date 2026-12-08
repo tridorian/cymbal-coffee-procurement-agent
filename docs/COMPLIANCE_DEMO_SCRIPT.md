@@ -117,6 +117,8 @@ I am starting my morning compliance review. Show me the prioritized queue of ope
 - *"Every vague requirement, editorial cleanup, missing source citation, and cross-document mismatch is surfaced right up front—ordered by impact."*
 - Click the **Expand / Fullscreen** button in the top bar briefly to show how reviewers can switch seamlessly between side-by-side chat and full-screen document editing.
 
+![Review Queue](images/compliance-review-queue.png)
+
 ---
 
 ### Prompt 2 — Live `.docx` Preview, Inline Redline & Partner Document Impacts (4 Minutes)
@@ -142,6 +144,8 @@ Open CSOP-3510 (Package Labeling & Copy) on the ambiguous font-size and allergen
 - *"When a rule changes in Packaging Labeling, the workbench immediately flags every linked partner SOP so nothing drifts out of sync."*
 - *"Notice that nothing is finalized silently—a human SME explicitly reviews the redline, enters a rationale, and clicks Approve & Save."*
 
+![Document Editor and Staged Redline](images/compliance-clause-redline.png)
+
 ---
 
 ### Prompt 3 — Multi-Channel Regulatory, Retailer & Internal Policy Impact Scan (3 Minutes)
@@ -165,6 +169,8 @@ We just received the incoming EU Packaging and Compostable Pod update (REG-EU-PP
 **Talking Points (Plain English):**
 - *"Whether a change comes from a European regulator, a major retail buyer, or an internal quality decision, the team drops it into one workflow and immediately sees every document and clause affected."*
 
+![Incoming Rule Changes Impact Scan](images/compliance-rule-changes.png)
+
 ---
 
 ### Prompt 4 — Recompiled `.docx` Export & Immutable Audit Trail (3 Minutes)
@@ -182,6 +188,8 @@ Recompile and export the updated Microsoft Word document for CSOP-3510 from our 
 - *"Break the documents down into structured, checkable rules—fix them once with full cross-document visibility—and put a clean, formatted Word document right back together."*
 - *"Every approval is logged with who made the change, when, and why, so Elena can drop the final `.docx` straight into the Enterprise Document Vault with complete audit confidence."*
 
+![Requirements Register](images/compliance-register.png)
+
 ---
 
 ---
@@ -195,6 +203,19 @@ The **Cymbal Compliance & Packaging Workbench** Custom MCP Server Data Store wor
   - **OAuth 2.0 with Refresh Tokens:** If using the `MCP App Test` Google OAuth 2.0 Web Client for scheduled or unattended runs, append `&access_type=offline&prompt=consent` to the Authorization URL (`https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&prompt=consent`) so Google issues a refresh token for background workflow executions.
   - **Layer-1-Only Fallback:** Selecting **No authentication** at Layer 2 (with `DEMO_ALLOW_NO_OAUTH=true`) allows immediate unattended Workflow Builder runs while keeping full Layer 1 Cloud Run IAM protection active.
 - **Recommended Workflow Builder Pattern:** Chain `analyze_regulatory_impact` (or `list_review_queue`) -> human approval gate -> `commit_clause_revision` -> `export_recompiled_docx` so automated compliance triage feeds straight into governed SME sign-off and vault-ready `.docx` generation.
+
+### General Cymbal Coffee Operations MCP Tools (Chat & Workflow Builder)
+
+Alongside the 10 Compliance Workbench tools, the same MCP server exposes 4 general Cymbal Coffee Operations tools (`14` total):
+- `list_cymbal_stores` *(read-only)* — List retail locations, managers, and status.
+- `get_store_inventory_status` *(read-only)* — Check live bean, oat milk, and packaging telemetry bins (`CRITICAL`, `WARNING`, `HEALTHY`).
+- `lookup_supplier_catalog` *(read-only)* — Search approved suppliers, unit prices, lead times, and certifications.
+- `submit_store_purchase_order` *(governed write)* — Submit a confirmed store replenishment order (`PO-CYMBAL-*`).
+
+**Try in Chat:**
+```text
+List all Cymbal Coffee stores, check which inventory bins are currently CRITICAL, and look up the approved oat milk supplier SKU.
+```
 
 ---
 

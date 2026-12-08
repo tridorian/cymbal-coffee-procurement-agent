@@ -24,13 +24,15 @@ Multi-demo **Gemini Enterprise** showcase for **Cymbal Coffee Roasters** (a synt
   3. Switch back to the Control Panel to show `PO-CYMBAL-1001` generated live.
 
 ### Demo 2 (New): Compliance & Packaging Workbench — SEP-1865 MCP App
-- **When to use this demo:** Show quality, legal, and compliance teams how unstructured Word SOPs (`.docx`) become a governed Clause DB with an on-rails SME review queue, live inline `.docx` redlines, cross-document partner impact flags, regulatory change scans, audit trails, and live `.docx` export inside Gemini Enterprise.
+- **When to use this demo:** Show quality, legal, and compliance teams how unstructured Word SOPs (`.docx`) become a governed Clause DB with an on-rails SME review queue, live inline `.docx` redlines, cross-document partner impact flags, regulatory change scans, audit trails, and live `.docx` export inside Gemini Enterprise — plus 4 general Cymbal Coffee Operations MCP tools (`list_cymbal_stores`, `get_store_inventory_status`, `lookup_supplier_catalog`, `submit_store_purchase_order`; 14 tools total).
 - **Launch in Gemini Enterprise:** [Open Cymbal Coffee App Home](https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229?hl=en_US) *(select **Cymbal Compliance & Packaging Workbench**)* · [GE Console](https://console.cloud.google.com/gemini-enterprise/locations/global/engines/cymbal-coffee-ge_1795523894616/agentic/agents?project=gemini-ent-playground)
 - **Full Walkthrough:** [docs/COMPLIANCE_DEMO_SCRIPT.md](docs/COMPLIANCE_DEMO_SCRIPT.md)
 - **Run it yourself (3 steps):**
-  1. Open [Cymbal Coffee App Home](https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229?hl=en_US) and open the **Cymbal Compliance & Packaging Workbench** agent (backed by Cloud Run `cymbal-compliance-mcp`).
+  1. Open [Cymbal Coffee App Home](https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229?hl=en_US) and open the **Cymbal Compliance & Packaging Workbench** connector/agent (backed by Cloud Run `cymbal-compliance-mcp`).
   2. Paste Prompts 1–4 from [docs/COMPLIANCE_DEMO_SCRIPT.md](docs/COMPLIANCE_DEMO_SCRIPT.md) to walk through Review Queue -> Live `.docx` Redline & Partner Impacts -> Regulatory Impact Scan -> Recompiled `.docx` Export & Audit Trail.
-  3. Click **Reset Demo Data** in the workbench header between dry runs to restore the initial SOP state.
+  3. Click **Reset** in the workbench header between dry runs to restore the initial SOP state.
+
+![Cymbal Coffee Compliance Workbench Walkthrough](docs/images/compliance-workbench-walkthrough.gif)
 
 ---
 
