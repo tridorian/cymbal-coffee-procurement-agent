@@ -35,6 +35,9 @@ jobs:
       PROJECT_NUMBER: ${{ vars.GCP_PROJECT_NUMBER }}
       REGION: ${{ vars.GCP_REGION || 'us-central1' }}
       SERVICE: ${{ vars.COMPLIANCE_MCP_SERVICE || 'cymbal-compliance-mcp' }}
+      GE_APP_ID: ${{ vars.GE_APP_ID }}
+      GE_LOCATION: ${{ vars.GE_LOCATION || 'global' }}
+      GE_MCP_COLLECTION_ID: ${{ vars.GE_MCP_COLLECTION_ID }}
       GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
       GCP_WIF_CONFIGURED: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_SERVICE_ACCOUNT != '' }}
       GCP_CREDENTIALS_CONFIGURED: ${{ secrets.GCP_CREDENTIALS != '' }}
@@ -145,7 +148,7 @@ jobs:
           fi
 
           if [ -n "${GCP_SERVICE_ACCOUNT}" ]; then
-            ID_TOKEN="$(gcloud auth print-identity-token --impersonate-service-account="${GCP_SERVICE_ACCOUNT}" --audiences="${LIVE_URL}" --include-email)"
+            ID_TOKEN="$(gcloud auth print-identity-token --impersonate-service-account="${GCP_SERVICE_ACCOUNT}" --audiences="${LIVE_URL}" --include-email || gcloud auth print-identity-token --audiences="${LIVE_URL}" --include-email)"
           else
             ID_TOKEN="$(gcloud auth print-identity-token --audiences="${LIVE_URL}" --include-email)"
           fi
@@ -189,6 +192,99 @@ jobs:
             echo "TOOL_COUNT=strict-oauth-enabled" >> "${GITHUB_ENV}"
           fi
 
+      - name: Verify Gemini Enterprise Custom MCP Server Data Store
+        if: ${{ env.GE_APP_ID != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          GE_CONSOLE_URL="https://console.cloud.google.com/gemini-enterprise/locations/${GE_LOCATION}/engines/${GE_APP_ID}/overview/dashboard?project=${PROJECT_ID}"
+          echo "GE_CONSOLE_URL=${GE_CONSOLE_URL}" >> "${GITHUB_ENV}"
+
+          ENABLED_APIS="$(gcloud services list --enabled --project="${PROJECT_ID}" --format='value(config.name)' || true)"
+          for REQ_API in connectors.googleapis.com secretmanager.googleapis.com; do
+            if ! echo "${ENABLED_APIS}" | grep -qx "${REQ_API}"; then
+              echo "::warning::Required API ${REQ_API} is not enabled on ${PROJECT_ID}; Custom MCP actions in Gemini Enterprise require connectors.googleapis.com and secretmanager.googleapis.com."
+            fi
+          done
+
+          if [ "${GE_LOCATION}" = "us" ] || [ "${GE_LOCATION}" = "eu" ]; then
+            DE_HOST="${GE_LOCATION}-discoveryengine.googleapis.com"
+          else
+            DE_HOST="discoveryengine.googleapis.com"
+          fi
+          DE_BASE="https://${DE_HOST}/v1alpha/projects/${PROJECT_NUMBER}/locations/${GE_LOCATION}"
+
+          if ! ACCESS_TOKEN="$(gcloud auth print-access-token)"; then
+            echo "::warning::Unable to obtain GCP access token for Discovery Engine check."
+            echo "GE_MCP_STATUS=check-unavailable" >> "${GITHUB_ENV}"
+            echo "GE_MCP_DETAILS=Could not acquire GCP access token." >> "${GITHUB_ENV}"
+            exit 0
+          fi
+
+          ENGINE_JSON="$(curl -sf \
+            -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+            -H "X-Goog-User-Project: ${PROJECT_NUMBER}" \
+            "${DE_BASE}/collections/default_collection/engines/${GE_APP_ID}" || true)"
+
+          COLLECTIONS_JSON="$(curl -sf \
+            -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+            -H "X-Goog-User-Project: ${PROJECT_NUMBER}" \
+            "${DE_BASE}/collections" || true)"
+
+          if [ -z "${ENGINE_JSON}" ] && [ -z "${COLLECTIONS_JSON}" ]; then
+            echo "::warning::Discovery Engine API check unavailable for engine ${GE_APP_ID} (non-blocking)."
+            echo "GE_MCP_STATUS=check-unavailable" >> "${GITHUB_ENV}"
+            echo "GE_MCP_DETAILS=Discovery Engine API query returned no data." >> "${GITHUB_ENV}"
+            exit 0
+          fi
+
+          ATTACHED_DATA_STORES="$(echo "${ENGINE_JSON:-{\}}" | jq -r '(.dataStoreIds // []) | join(",")')"
+          echo "Engine ${GE_APP_ID} attached dataStoreIds: ${ATTACHED_DATA_STORES:-none}"
+
+          CANDIDATE_COLLECTIONS="$(
+            {
+              if [ -n "${GE_MCP_COLLECTION_ID}" ]; then
+                echo "${GE_MCP_COLLECTION_ID}"
+              fi
+              echo "${COLLECTIONS_JSON:-{\}}" | jq -r '(.collections // [])[] | .name | split("/") | last'
+            } | awk 'NF && $0 != "default_collection" && !seen[$0]++'
+          )"
+
+          GE_MCP_STATUS="not-registered"
+          GE_MCP_DETAILS="No Custom MCP Data Connector matching ${LIVE_URL}/mcp found on ${GE_APP_ID}."
+
+          for COLL_ID in ${CANDIDATE_COLLECTIONS}; do
+            CONNECTOR_JSON="$(curl -sf \
+              -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+              -H "X-Goog-User-Project: ${PROJECT_NUMBER}" \
+              "${DE_BASE}/collections/${COLL_ID}/dataConnector" || true)"
+            [ -n "${CONNECTOR_JSON}" ] || continue
+
+            if echo "${CONNECTOR_JSON}" | grep -Fq "${LIVE_URL}/mcp"; then
+              CONN_STATE="$(echo "${CONNECTOR_JSON}" | jq -r '.state // "UNKNOWN"')"
+              GE_MCP_STATUS="connected"
+              GE_MCP_DETAILS="Collection '${COLL_ID}' (state: ${CONN_STATE}) matches ${LIVE_URL}/mcp."
+              break
+            fi
+
+            DATA_SOURCE="$(echo "${CONNECTOR_JSON}" | jq -r '.dataSource // ""')"
+            if echo "${CONNECTOR_JSON}" | grep -Fq "${SERVICE}" || echo "${DATA_SOURCE}" | grep -qi "mcp"; then
+              GE_MCP_STATUS="url-mismatch"
+              GE_MCP_DETAILS="Collection '${COLL_ID}' (dataSource: ${DATA_SOURCE}) does not match ${LIVE_URL}/mcp."
+            fi
+          done
+
+          if [ "${GE_MCP_STATUS}" = "url-mismatch" ]; then
+            echo "::warning::${GE_MCP_DETAILS}"
+          elif [ "${GE_MCP_STATUS}" = "not-registered" ]; then
+            echo "::notice::Custom MCP Server is not yet registered in Gemini Enterprise (${GE_APP_ID}). Create a Custom MCP Server Data Store in ${GE_CONSOLE_URL} pointing to ${LIVE_URL}/mcp and click Enable actions."
+          else
+            echo "Verified Gemini Enterprise Custom MCP Server: ${GE_MCP_DETAILS}"
+          fi
+
+          echo "GE_MCP_STATUS=${GE_MCP_STATUS}" >> "${GITHUB_ENV}"
+          echo "GE_MCP_DETAILS=${GE_MCP_DETAILS}" >> "${GITHUB_ENV}"
+
       - name: Write deployment summary
         shell: bash
         run: |
@@ -203,4 +299,11 @@ jobs:
             echo "- **Layer 2 Demo No-OAuth Mode:** \`${ALLOW_NO_OAUTH}\`"
             echo "- **Verified Tools Count:** \`${TOOL_COUNT:-unknown}\`"
             echo "- **Discovery Engine Invoker:** \`serviceAccount:service-${PROJECT_NUMBER}@gcp-sa-discoveryengine.iam.gserviceaccount.com\`"
+            echo "- **Gemini Enterprise App:** \`${GE_APP_ID:-not configured}\`"
+            echo "- **GE Custom MCP Server Status:** \`${GE_MCP_STATUS:-skipped}\` (${GE_MCP_DETAILS:-n/a})"
+            if [ -n "${GE_CONSOLE_URL:-}" ]; then
+              echo "- **Gemini Enterprise Console:** ${GE_CONSOLE_URL}"
+            fi
+            echo ""
+            echo "> **Update behavior:** UI (\`ui://\`), tool logic, SOP corpus data, and \`.docx\` export updates take effect immediately on Cloud Run deploy. Only tool schema changes (\`tools/list\`) require clicking **Reload custom actions -> Enable actions** in the Gemini Enterprise Console."
           } >> "${GITHUB_STEP_SUMMARY}"
