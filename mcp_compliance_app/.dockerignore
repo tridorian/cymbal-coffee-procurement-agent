@@ -1,0 +1,9 @@
+node_modules
+dist
+samples
+tests
+scripts
+.git
+.env
+*.log
+coverage

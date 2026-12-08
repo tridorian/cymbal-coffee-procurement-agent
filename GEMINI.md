@@ -1,62 +1,54 @@
-# Coding Agent Guide
+# Coding Agent Guide (`GEMINI.md`)
 
-## Prerequisites
+> Start with [AGENTS.md](AGENTS.md) for the full repository map, skill routing table, and public-OSS security guardrails. This file captures day-to-day build, test, and deployment rules for both demos in this repository.
 
-Install the CLI (one-time):
+---
+
+## Dual-Demo Development Quickstart
+
+### Demo 1 (Existing): Procurement & Inventory Automation Agent (`app/`)
+
+Python 3.12 + Google ADK + FastAPI + A2A + A2UI (`cymbal-coffee-procurement-dashboard`, GE Agent ID `12250896375263118891`):
+
 ```bash
-uv tool install google-agents-cli
+uv sync --all-groups
+uv run ruff check .
+uv run pytest tests/unit/ --cov=app --cov-fail-under=80
+uv run python local_tester/server.py   # A2UI local canvas on http://localhost:8001
 ```
 
----
+Key rules for `app/`:
+- **Code preservation:** Demo 1 is live and preserved completely intact. Only modify code explicitly targeted by the task; keep `pyproject.toml` name `cymbal-coffee-procurement-agent`, `GEMINI_MODEL` (`gemini-3.8-flash`), IAP behavior, and idle-aware dashboard polling untouched.
+- **Model 404 errors:** Check `GOOGLE_CLOUD_LOCATION=global` before changing model names.
+- **ADK tool imports:** Import tool instances, not modules (e.g., `from google.adk.tools.load_web_page import load_web_page`).
+- **Deploy via CI/CD:** All production deployments run through `.github/workflows/deploy.yml` using WIF and the Discovery Engine REST API (never ad-hoc local deploy scripts; see [ADR-003](docs/adr/ADR-003-Automated-CI-CD-Deployment-via-GitHub-Actions.md)).
 
-## Development Phases
+### Demo 2 (New): Compliance & Packaging Workbench MCP App (`mcp_compliance_app/`)
 
-### Phase 1: Understand Requirements
-Before writing any code, understand the project's requirements, constraints, and success criteria.
+Node 22 + TypeScript + React 19 + Vite (`vite-plugin-singlefile`) + `@modelcontextprotocol/ext-apps` (SEP-1865, Cloud Run service `cymbal-compliance-mcp`):
 
-### Phase 2: Build and Implement
-Implement agent logic in `app/`. Use `agents-cli playground` for interactive testing. Iterate based on user feedback.
+```bash
+cd mcp_compliance_app
+npm ci
+npm run build        # typecheck + bundle dist/workbench.html + compile dist/server
+npm test             # run Vitest protocol, redline, cascade, audit, and .docx tests
+npm run dev          # watch Vite UI bundle + StreamableHTTP MCP server on :8080/mcp
+```
 
-### Phase 3: The Evaluation Loop (Main Iteration Phase)
-Start with 1-2 eval cases, run `agents-cli eval generate`, then `agents-cli eval grade`, iterate by making changes and rerunning both commands until satisfied. Expect 5-10+ iterations. Once you have a baseline, reach for `agents-cli eval compare` (regression diffs), `agents-cli eval analyze` (cluster failure modes), and `agents-cli eval optimize` (auto-tune prompts). See the **Evaluation Guide** for metrics, dataset schema, LLM-as-judge config, and common gotchas.
-
-### Phase 4: Pre-Deployment Tests
-Run `uv run pytest tests/unit tests/integration`. Fix issues until all tests pass.
-
-### Phase 5: Deploy to Dev
-**Requires explicit human approval.** Run `agents-cli deploy` only after user confirms. See the **Deployment Guide** for details.
-
-### Phase 6: Production Deployment
-Ask the user: Option A (simple single-project) or Option B (full CI/CD pipeline with `agents-cli infra cicd`).
-
-## Development Commands
-
-| Command | Purpose |
-|---------|---------|
-| `agents-cli playground` | Interactive local testing |
-| `uv run pytest tests/unit tests/integration` | Run unit and integration tests |
-| `agents-cli eval dataset synthesize` | Synthesize multi-turn eval scenarios for your agent |
-| `agents-cli eval generate` | Run agent on eval dataset, produce traces |
-| `agents-cli eval grade` | Run agent evaluations on the traces |
-| `agents-cli eval compare` | Compare two grade-results files (regression check) |
-| `agents-cli eval analyze` | Cluster failure modes from grade results |
-| `agents-cli eval metric list` | List built-in metrics available in the SDK |
-| `agents-cli eval optimize` | Auto-tune agent prompts using eval data |
-| `agents-cli lint` | Check code quality |
-| `agents-cli infra single-project` | Set up project infrastructure (Terraform) |
-| `agents-cli deploy` | Deploy to dev |
-| `agents-cli scaffold enhance` | Add deployment target or CI/CD to project |
-| `agents-cli scaffold upgrade` | Upgrade project to latest version |
-| `agents-cli publish gemini-enterprise` | Register in Gemini Enterprise |
+Key rules for `mcp_compliance_app/`:
+- Register ALL `app.on*` handlers (`ontoolinput`, `ontoolresult`, `onhostcontextchanged`, `onteardown`) inside `useApp({ onAppCreated })` **before** connecting.
+- Keep `dist/workbench.html` completely self-contained (zero external `<script>`, `<link>`, or font CDNs) and return CSP metadata on the `contents[]` array inside `registerAppResource()`.
+- Annotate read-only / non-destructive tools with `annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }` so Gemini Enterprise renders the UI without confirmation popups.
+- Keep `commit_clause_revision` explicitly governed (`readOnlyHint: false`) for human-in-the-loop sign-off.
+- Deploy via `.github/workflows/deploy-compliance-mcp.yml` (WIF -> Cloud Run `--no-allow-unauthenticated --no-cpu-throttling --min-instances=1`; see [ADR-004](docs/adr/ADR-004-Compliance-Workbench-MCP-App-Architecture.md)).
 
 ---
 
-## Operational Guidelines for Coding Agents
+## Pre-PR Verification Gate
 
-- **Code preservation**: Only modify code directly targeted by the user's request. Preserve all surrounding code, config values (e.g., `model`), comments, and formatting.
-- **NEVER change the model** unless explicitly asked.
-- **Model 404 errors**: Fix `GOOGLE_CLOUD_LOCATION` (e.g., `global` instead of `us-central1`), not the model name.
-- **ADK tool imports**: Import the tool instance, not the module: `from google.adk.tools.load_web_page import load_web_page`
-- **Run Python with `uv`**: `uv run python script.py`. Run `agents-cli install` first.
-- **Stop on repeated errors**: If the same error appears 3+ times, fix the root cause instead of retrying.
-- **Terraform conflicts** (Error 409): Use `terraform import` instead of retrying creation.
+Before opening or updating a Draft PR (`.github/workflows/pr-checks.yml`), ensure:
+1. `gitleaks dir . --no-banner --redact` reports 0 leaks.
+2. `actionlint` reports 0 workflow errors.
+3. `uv run ruff check .` and `uv run pytest tests/unit/ --cov=app --cov-fail-under=80` pass.
+4. `cd mcp_compliance_app && npm run build && npm test` passes.
+5. All relative Markdown links, public-OSS hygiene checks, and deployment contracts pass (`test_repo_hygiene.py` and `test_deployment_contract.py`).

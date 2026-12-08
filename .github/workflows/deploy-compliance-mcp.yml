@@ -1,0 +1,206 @@
+name: Deploy Compliance MCP App to Cloud Run
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'mcp_compliance_app/**'
+      - '.github/workflows/deploy-compliance-mcp.yml'
+  workflow_dispatch:
+    inputs:
+      allow_no_oauth:
+        description: 'Allow Layer-1-only demo mode without Layer 2 OAuth Bearer token'
+        required: false
+        default: 'true'
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-compliance-mcp-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      PROJECT_NUMBER: ${{ vars.GCP_PROJECT_NUMBER }}
+      REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+      SERVICE: ${{ vars.COMPLIANCE_MCP_SERVICE || 'cymbal-compliance-mcp' }}
+      GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      GCP_WIF_CONFIGURED: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_SERVICE_ACCOUNT != '' }}
+      GCP_CREDENTIALS_CONFIGURED: ${{ secrets.GCP_CREDENTIALS != '' }}
+      ALLOW_NO_OAUTH: ${{ inputs.allow_no_oauth || 'true' }}
+    steps:
+      - name: Validate deployment configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${PROJECT_ID}" ] || [ -z "${PROJECT_NUMBER}" ]; then
+            echo "::error::Missing required repository variables: GCP_PROJECT_ID and GCP_PROJECT_NUMBER must be configured."
+            exit 1
+          fi
+          if [ "${GCP_WIF_CONFIGURED}" != "true" ] && [ "${GCP_CREDENTIALS_CONFIGURED}" != "true" ]; then
+            echo "::error::Missing GCP authentication. Configure GCP_WORKLOAD_IDENTITY_PROVIDER + GCP_SERVICE_ACCOUNT (recommended) or secrets.GCP_CREDENTIALS."
+            exit 1
+          fi
+          if [ "${ALLOW_NO_OAUTH}" != "true" ] && [ "${ALLOW_NO_OAUTH}" != "false" ]; then
+            echo "::error::Invalid allow_no_oauth value: must be 'true' or 'false'."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: mcp_compliance_app/package-lock.json
+
+      - name: Build and test Compliance MCP App
+        working-directory: mcp_compliance_app
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          npm test
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        if: ${{ env.GCP_WIF_CONFIGURED == 'true' }}
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed  # v2
+        with:
+          workload_identity_provider: '${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}'
+          service_account: '${{ vars.GCP_SERVICE_ACCOUNT }}'
+
+      - name: Authenticate to Google Cloud (Credentials Fallback)
+        if: ${{ env.GCP_WIF_CONFIGURED != 'true' && env.GCP_CREDENTIALS_CONFIGURED == 'true' }}
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed  # v2
+        with:
+          credentials_json: '${{ secrets.GCP_CREDENTIALS }}'
+
+      - name: Setup Cloud SDK
+        uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f  # v2
+
+      - name: Deploy Compliance MCP App to Cloud Run
+        shell: bash
+        run: |
+          set -euo pipefail
+          gcloud run deploy "${SERVICE}" \
+            --source ./mcp_compliance_app \
+            --region "${REGION}" \
+            --project "${PROJECT_ID}" \
+            --memory 1Gi \
+            --cpu 1 \
+            --min-instances 1 \
+            --max-instances 3 \
+            --no-cpu-throttling \
+            --no-iap \
+            --no-allow-unauthenticated \
+            --set-env-vars "DEMO_ALLOW_NO_OAUTH=${ALLOW_NO_OAUTH},GCP_PROJECT_ID=${PROJECT_ID}"
+
+          LIVE_URL="$(gcloud run services describe "${SERVICE}" \
+            --region "${REGION}" \
+            --project "${PROJECT_ID}" \
+            --format='value(status.url)')"
+          LIVE_URL="${LIVE_URL%/}"
+          echo "LIVE_URL=${LIVE_URL}" >> "${GITHUB_ENV}"
+          echo "Deployed Compliance MCP Cloud Run URL: ${LIVE_URL}"
+
+      - name: Grant Discovery Engine service agent Cloud Run Invoker
+        shell: bash
+        run: |
+          set -euo pipefail
+          gcloud run services add-iam-policy-binding "${SERVICE}" \
+            --region "${REGION}" \
+            --project "${PROJECT_ID}" \
+            --member="serviceAccount:service-${PROJECT_NUMBER}@gcp-sa-discoveryengine.iam.gserviceaccount.com" \
+            --role="roles/run.invoker" \
+            --quiet
+
+      - name: Verify Cloud Run Ready status, /health, and POST /mcp tools/list
+        shell: bash
+        run: |
+          set -euo pipefail
+          READY_STATUS="$(gcloud run services describe "${SERVICE}" \
+            --region "${REGION}" \
+            --project "${PROJECT_ID}" \
+            --format=json | jq -r '.status.conditions[] | select(.type == "Ready") | .status')"
+          echo "Cloud Run Ready status: ${READY_STATUS}"
+          if [ "${READY_STATUS}" != "True" ]; then
+            echo "::error::Cloud Run service ${SERVICE} is not Ready."
+            exit 1
+          fi
+
+          if [ -n "${GCP_SERVICE_ACCOUNT}" ]; then
+            ID_TOKEN="$(gcloud auth print-identity-token --impersonate-service-account="${GCP_SERVICE_ACCOUNT}" --audiences="${LIVE_URL}" --include-email)"
+          else
+            ID_TOKEN="$(gcloud auth print-identity-token --audiences="${LIVE_URL}" --include-email)"
+          fi
+
+          HEALTH_JSON="$(curl --retry 5 --retry-delay 5 --retry-connrefused -sf \
+            -H "Authorization: Bearer ${ID_TOKEN}" \
+            "${LIVE_URL}/health")"
+          echo "Health response: ${HEALTH_JSON}"
+          echo "${HEALTH_JSON}" | jq -e '.status == "healthy"' >/dev/null
+
+          if [ "${ALLOW_NO_OAUTH}" = "true" ]; then
+            MCP_RAW="$(curl --retry 5 --retry-delay 5 --retry-connrefused -sf \
+              -X POST \
+              -H "Authorization: Bearer ${ID_TOKEN}" \
+              -H "Content-Type: application/json" \
+              -H "Accept: application/json, text/event-stream" \
+              -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
+              "${LIVE_URL}/mcp")"
+            if echo "${MCP_RAW}" | grep -q '^data: '; then
+              MCP_JSON="$(echo "${MCP_RAW}" | sed -n 's/^data: //p' | tail -n 1)"
+            else
+              MCP_JSON="${MCP_RAW}"
+            fi
+            TOOL_COUNT="$(echo "${MCP_JSON}" | jq -r '.result.tools | length')"
+            echo "MCP tools/list verified (${TOOL_COUNT} tools registered)."
+            test "${TOOL_COUNT}" -gt 0
+            echo "TOOL_COUNT=${TOOL_COUNT}" >> "${GITHUB_ENV}"
+          else
+            MCP_STATUS="$(curl --retry 5 --retry-delay 5 --retry-connrefused -s -o /dev/null -w '%{http_code}' \
+              -X POST \
+              -H "Authorization: Bearer ${ID_TOKEN}" \
+              -H "Content-Type: application/json" \
+              -H "Accept: application/json, text/event-stream" \
+              -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
+              "${LIVE_URL}/mcp")"
+            echo "Strict Layer 2 OAuth mode probe returned HTTP ${MCP_STATUS}."
+            if [ "${MCP_STATUS}" != "200" ] && [ "${MCP_STATUS}" != "401" ]; then
+              echo "::error::Unexpected HTTP status ${MCP_STATUS} from POST /mcp in strict OAuth mode."
+              exit 1
+            fi
+            echo "TOOL_COUNT=strict-oauth-enabled" >> "${GITHUB_ENV}"
+          fi
+
+      - name: Write deployment summary
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "## Cymbal Compliance MCP App Deployment"
+            echo ""
+            echo "- **Service:** \`${SERVICE}\`"
+            echo "- **Region:** \`${REGION}\`"
+            echo "- **Cloud Run URL:** \`${LIVE_URL}\`"
+            echo "- **Live MCP Server URL:** \`${LIVE_URL}/mcp\`"
+            echo "- **Layer 2 Demo No-OAuth Mode:** \`${ALLOW_NO_OAUTH}\`"
+            echo "- **Verified Tools Count:** \`${TOOL_COUNT:-unknown}\`"
+            echo "- **Discovery Engine Invoker:** \`serviceAccount:service-${PROJECT_NUMBER}@gcp-sa-discoveryengine.iam.gserviceaccount.com\`"
+          } >> "${GITHUB_STEP_SUMMARY}"

@@ -1,10 +1,14 @@
 # Copyright 2026 Google LLC
 
+import asyncio
 import contextlib
 import os
 from collections.abc import AsyncIterator
 
+import aiohttp
 import google.auth
+import google.auth.transport.requests
+import google.oauth2.id_token
 import vertexai
 from a2a.server.tasks import InMemoryTaskStore
 from dotenv import load_dotenv
@@ -36,6 +40,18 @@ if not os.getenv("GOOGLE_CLOUD_PROJECT"):
 def _configured_app_url() -> str | None:
     app_url = os.getenv("APP_URL", "").strip().rstrip("/")
     return app_url if app_url and "0.0.0.0" not in app_url else None
+
+
+def _backend_agent_url() -> str | None:
+    backend_url = os.getenv("BACKEND_AGENT_URL", "").strip().rstrip("/")
+    return backend_url or None
+
+
+def _fetch_backend_id_token(audience: str) -> str | None:
+    if os.getenv("MOCK_LLM_FOR_TEST") == "TRUE":
+        return None
+    auth_req = google.auth.transport.requests.Request()
+    return google.oauth2.id_token.fetch_id_token(auth_req, audience)
 
 
 def _resolve_app_url(request: Request) -> str:
@@ -150,6 +166,53 @@ app.router.routes = [
         and "GET" in getattr(route, "methods", set())
     )
 ]
+
+
+@app.middleware("http")
+async def proxy_api_to_backend(request: Request, call_next):
+    backend_url = _backend_agent_url()
+    if not backend_url or not request.url.path.startswith("/api/"):
+        return await call_next(request)
+
+    target_url = f"{backend_url}{request.url.path}"
+    if request.url.query:
+        target_url = f"{target_url}?{request.url.query}"
+
+    headers: dict[str, str] = {}
+    if content_type := request.headers.get("content-type"):
+        headers["Content-Type"] = content_type
+
+    id_token = await asyncio.to_thread(_fetch_backend_id_token, backend_url)
+    if id_token:
+        headers["Authorization"] = f"Bearer {id_token}"
+
+    body = await request.body()
+    try:
+        async with aiohttp.ClientSession(
+            timeout=aiohttp.ClientTimeout(total=30)
+        ) as session:
+            async with session.request(
+                method=request.method,
+                url=target_url,
+                headers=headers,
+                data=body if body else None,
+            ) as upstream:
+                content = await upstream.read()
+                return Response(
+                    content=content,
+                    status_code=upstream.status,
+                    media_type=upstream.headers.get("Content-Type"),
+                )
+    except aiohttp.ClientError as exc:
+        if hasattr(logger, "log_text"):
+            logger.log_text(f"Backend proxy error for {target_url}: {exc}", severity="WARNING")
+        else:
+            logger.warning("Backend proxy error for %s: %s", target_url, exc)
+        return Response(
+            content='{"detail":"Backend agent unavailable"}',
+            status_code=502,
+            media_type="application/json",
+        )
 
 
 @app.middleware("http")

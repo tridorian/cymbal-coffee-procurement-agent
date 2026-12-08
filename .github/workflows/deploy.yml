@@ -63,16 +63,18 @@ jobs:
       - name: Setup Cloud SDK
         uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
 
-      - name: Deploy to Cloud Run
+      - name: Deploy IAM-only A2A Backend and IAP Dashboard Portal to Cloud Run
         shell: bash
         run: |
           set -euo pipefail
-          ENV_VARS="GOOGLE_CLOUD_PROJECT=${PROJECT_ID},GOOGLE_CLOUD_LOCATION=global,GOOGLE_GENAI_USE_VERTEXAI=true"
-          if [ -n "${APP_URL}" ]; then
-            ENV_VARS="${ENV_VARS},APP_URL=${APP_URL}"
+          A2A_SERVICE="${SERVICE%-dashboard}-agent"
+          if [ "${A2A_SERVICE}" = "${SERVICE}" ]; then
+            A2A_SERVICE="${SERVICE}-a2a"
           fi
 
-          gcloud run deploy "${SERVICE}" \
+          A2A_ENV_VARS="GOOGLE_CLOUD_PROJECT=${PROJECT_ID},GOOGLE_CLOUD_LOCATION=global,GOOGLE_GENAI_USE_VERTEXAI=true"
+          echo "Deploying IAM-only A2A backend service: ${A2A_SERVICE}"
+          gcloud run deploy "${A2A_SERVICE}" \
             --source . \
             --region "${REGION}" \
             --project "${PROJECT_ID}" \
@@ -80,84 +82,143 @@ jobs:
             --cpu 2 \
             --min-instances 0 \
             --max-instances 3 \
-            --set-env-vars "${ENV_VARS}" \
+            --set-env-vars "${A2A_ENV_VARS}" \
+            --no-iap \
+            --no-allow-unauthenticated
+
+          A2A_URL="$(gcloud run services describe "${A2A_SERVICE}" \
+            --region "${REGION}" \
+            --project "${PROJECT_ID}" \
+            --format='value(status.url)')"
+          A2A_URL="${A2A_URL%/}"
+          DEPLOYED_IMAGE="$(gcloud run services describe "${A2A_SERVICE}" \
+            --region "${REGION}" \
+            --project "${PROJECT_ID}" \
+            --format='value(spec.template.spec.containers[0].image)')"
+
+          DASHBOARD_ENV_VARS="GOOGLE_CLOUD_PROJECT=${PROJECT_ID},GOOGLE_CLOUD_LOCATION=global,GOOGLE_GENAI_USE_VERTEXAI=true,BACKEND_AGENT_URL=${A2A_URL}"
+          if [ -n "${APP_URL}" ]; then
+            DASHBOARD_ENV_VARS="${DASHBOARD_ENV_VARS},APP_URL=${APP_URL}"
+          fi
+
+          # Deploy dashboard portal from the exact same image, preserving Direct IAP browser SSO
+          echo "Deploying browser dashboard portal service: ${SERVICE} (proxying /api/* -> ${A2A_URL})"
+          gcloud run deploy "${SERVICE}" \
+            --image "${DEPLOYED_IMAGE}" \
+            --region "${REGION}" \
+            --project "${PROJECT_ID}" \
+            --memory 2Gi \
+            --cpu 2 \
+            --min-instances 0 \
+            --max-instances 3 \
+            --set-env-vars "${DASHBOARD_ENV_VARS}" \
             --no-allow-unauthenticated
 
           LIVE_URL="$(gcloud run services describe "${SERVICE}" \
             --region "${REGION}" \
             --project "${PROJECT_ID}" \
             --format='value(status.url)')"
-          DEPLOYED_IMAGE="$(gcloud run services describe "${SERVICE}" \
-            --region "${REGION}" \
-            --project "${PROJECT_ID}" \
-            --format='value(spec.template.spec.containers[0].image)')"
           IAP_ENABLED="$(gcloud run services describe "${SERVICE}" \
             --region "${REGION}" \
             --project "${PROJECT_ID}" \
             --format='value(metadata.annotations."run.googleapis.com/iap-enabled")')"
+          DASHBOARD_SA="$(gcloud run services describe "${SERVICE}" \
+            --region "${REGION}" \
+            --project "${PROJECT_ID}" \
+            --format='value(spec.template.spec.serviceAccountName)')"
+          if [ -z "${DASHBOARD_SA}" ]; then
+            DASHBOARD_SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
+          fi
+
           RESOLVED_APP_URL="${APP_URL:-$LIVE_URL}"
           RESOLVED_APP_URL="${RESOLVED_APP_URL%/}"
           {
+            echo "A2A_SERVICE=${A2A_SERVICE}"
+            echo "A2A_URL=${A2A_URL}"
             echo "RESOLVED_APP_URL=${RESOLVED_APP_URL}"
             echo "DEPLOYED_IMAGE=${DEPLOYED_IMAGE}"
             echo "IAP_ENABLED=${IAP_ENABLED:-false}"
+            echo "DASHBOARD_SA=${DASHBOARD_SA}"
           } >> "${GITHUB_ENV}"
-          echo "Deployed Cloud Run service URL: ${RESOLVED_APP_URL}"
-          echo "Deployed image: ${DEPLOYED_IMAGE} (IAP=${IAP_ENABLED:-false})"
+          echo "Deployed A2A backend URL (no-IAP IAM): ${A2A_URL}"
+          echo "Deployed Dashboard portal URL: ${RESOLVED_APP_URL} (IAP=${IAP_ENABLED:-false}, SA=${DASHBOARD_SA})"
+          echo "Deployed image: ${DEPLOYED_IMAGE}"
+
+      - name: Grant Discovery Engine and Dashboard Proxy Cloud Run Invoker
+        shell: bash
+        run: |
+          set -euo pipefail
+          DE_SA="serviceAccount:service-${PROJECT_NUMBER}@gcp-sa-discoveryengine.iam.gserviceaccount.com"
+
+          # 1. Grant Discovery Engine SA and Dashboard runtime SA invoker on the IAM-only A2A backend
+          gcloud run services add-iam-policy-binding "${A2A_SERVICE}" \
+            --region "${REGION}" \
+            --project "${PROJECT_ID}" \
+            --member="${DE_SA}" \
+            --role="roles/run.invoker" \
+            --quiet
+
+          gcloud run services add-iam-policy-binding "${A2A_SERVICE}" \
+            --region "${REGION}" \
+            --project "${PROJECT_ID}" \
+            --member="serviceAccount:${DASHBOARD_SA}" \
+            --role="roles/run.invoker" \
+            --quiet
+
+          # 2. Preserve Discovery Engine bindings on the dashboard portal as well
+          gcloud run services add-iam-policy-binding "${SERVICE}" \
+            --region "${REGION}" \
+            --project "${PROJECT_ID}" \
+            --member="${DE_SA}" \
+            --role="roles/run.invoker" \
+            --quiet
+
+          if [ "${IAP_ENABLED}" = "true" ]; then
+            echo "Direct Cloud Run IAP is enabled on ${SERVICE} (browser portal); keeping IAP intact and granting roles/iap.httpsResourceAccessor to ${DE_SA}..."
+            if ! gcloud iap web add-iam-policy-binding \
+              --resource-type=cloud-run \
+              --region="${REGION}" \
+              --service="${SERVICE}" \
+              --project="${PROJECT_ID}" \
+              --member="${DE_SA}" \
+              --role="roles/iap.httpsResourceAccessor" \
+              --quiet; then
+              echo "::warning::Could not bind roles/iap.httpsResourceAccessor automatically (deployer SA may require roles/iap.admin); Gemini Enterprise uses IAM-only ${A2A_SERVICE} directly."
+            fi
+          fi
 
       - name: Verify Cloud Run health and extract live agent card
         shell: bash
         run: |
           set -euo pipefail
-          READY_STATUS="$(gcloud run services describe "${SERVICE}" \
-            --region "${REGION}" \
-            --project "${PROJECT_ID}" \
-            --format=json | jq -r '.status.conditions[] | select(.type == "Ready") | .status')"
-          echo "Cloud Run Ready status: ${READY_STATUS}"
-          if [ "${READY_STATUS}" != "True" ]; then
-            echo "ERROR: Cloud Run service ${SERVICE} is not Ready"
-            exit 1
-          fi
-
-          if [ "${IAP_ENABLED}" = "true" ]; then
-            echo "Cloud Run direct IAP is enabled (Google-managed OAuth client); verifying exact deployed container image locally..."
-            gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
-            docker pull "${DEPLOYED_IMAGE}"
-            docker run -d --name deployed-verify \
-              --memory=2g \
-              -p 8080:8080 \
-              -e GOOGLE_CLOUD_PROJECT="${PROJECT_ID}" \
-              -e GOOGLE_CLOUD_LOCATION=global \
-              -e GOOGLE_GENAI_USE_VERTEXAI=true \
-              -e APP_URL="${RESOLVED_APP_URL}" \
-              -e MOCK_LLM_FOR_TEST=TRUE \
-              "${DEPLOYED_IMAGE}"
-            trap 'docker rm -f deployed-verify >/dev/null 2>&1 || true' EXIT
-
-            for _ in $(seq 1 30); do
-              if curl -sf http://127.0.0.1:8080/health >/dev/null 2>&1; then
-                break
-              fi
-              sleep 2
-            done
-
-            curl -sf http://127.0.0.1:8080/health | jq -e '.status == "healthy"'
-            curl -sf http://127.0.0.1:8080/a2a/app/.well-known/agent-card.json > /tmp/agent-card.json
-          else
-            sleep 10
-            if [ -n "${GCP_SERVICE_ACCOUNT}" ]; then
-              ID_TOKEN="$(gcloud auth print-identity-token --impersonate-service-account="${GCP_SERVICE_ACCOUNT}" --audiences="${RESOLVED_APP_URL}" --include-email)"
-            else
-              ID_TOKEN="$(gcloud auth print-identity-token --audiences="${RESOLVED_APP_URL}" --include-email)"
+          for SVC in "${A2A_SERVICE}" "${SERVICE}"; do
+            READY_STATUS="$(gcloud run services describe "${SVC}" \
+              --region "${REGION}" \
+              --project "${PROJECT_ID}" \
+              --format=json | jq -r '.status.conditions[] | select(.type == "Ready") | .status')"
+            echo "Cloud Run Ready status (${SVC}): ${READY_STATUS}"
+            if [ "${READY_STATUS}" != "True" ]; then
+              echo "ERROR: Cloud Run service ${SVC} is not Ready"
+              exit 1
             fi
-            curl --retry 5 --retry-delay 5 --retry-connrefused -sf \
-              -H "Authorization: Bearer ${ID_TOKEN}" \
-              "${RESOLVED_APP_URL}/health" | jq -e '.status == "healthy"'
-            curl -sf -H "Authorization: Bearer ${ID_TOKEN}" \
-              "${RESOLVED_APP_URL}/a2a/app/.well-known/agent-card.json" > /tmp/agent-card.json
+          done
+
+          sleep 5
+          if [ -n "${GCP_SERVICE_ACCOUNT}" ]; then
+            ID_TOKEN="$(gcloud auth print-identity-token --impersonate-service-account="${GCP_SERVICE_ACCOUNT}" --audiences="${A2A_URL}" --include-email || gcloud auth print-identity-token --audiences="${A2A_URL}" --include-email)"
+          else
+            ID_TOKEN="$(gcloud auth print-identity-token --audiences="${A2A_URL}" --include-email || gcloud auth print-identity-token)"
           fi
 
-          echo "Agent card extracted:"
+          curl --retry 5 --retry-delay 5 --retry-connrefused -sf \
+            -H "Authorization: Bearer ${ID_TOKEN}" \
+            "${A2A_URL}/health" | jq -e '.status == "healthy"'
+
+          curl --retry 5 --retry-delay 5 --retry-connrefused -sf \
+            -H "Authorization: Bearer ${ID_TOKEN}" \
+            "${A2A_URL}/a2a/app/.well-known/agent-card.json" > /tmp/agent-card.json
+
+          echo "Agent card extracted from IAM-only A2A backend (${A2A_URL}):"
           jq . /tmp/agent-card.json
 
       - name: Register agent card in Gemini Enterprise
@@ -168,8 +229,8 @@ jobs:
           DISPLAY_NAME="Cymbal Coffee Procurement Agent"
           DESCRIPTION="Intelligent procurement and inventory agent for Cymbal Coffee Roasters. Monitors real-time IoT telemetry, detects stockouts, creates purchase orders, and renders interactive A2UI cards."
 
-          # Ensure the url field in the card points to the A2A RPC path (not agent-card path)
-          AGENT_CARD="$(jq --arg url "${RESOLVED_APP_URL}/a2a/app" '.url = $url' /tmp/agent-card.json)"
+          # Point the A2A RPC url directly at the IAM-only (--no-iap) backend so GE Chat & Workflow Builder never hit IAP 401
+          AGENT_CARD="$(jq --arg url "${A2A_URL}/a2a/app" '.url = $url' /tmp/agent-card.json)"
 
           # Serialize to an escaped JSON string for the jsonAgentCard field
           JSON_AGENT_CARD="$(echo "${AGENT_CARD}" | jq -c . | jq -Rs .)"

@@ -1,112 +1,89 @@
-# Cymbal Coffee - Intelligent Procurement & Inventory Automation Agent
+# Cymbal Coffee Roasters — Gemini Enterprise Showcase
 
-[![ADK Agent](https://img.shields.io/badge/Google-ADK%20Agent-blue)](https://adk.dev/)
+[![Google ADK](https://img.shields.io/badge/Google-ADK%20Agent-blue)](https://adk.dev/)
 [![A2A Protocol](https://img.shields.io/badge/Protocol-A2A-green)](https://a2a-protocol.org/)
 [![A2UI Enabled](https://img.shields.io/badge/A2UI-Enabled-orange)](https://github.com/a2ui-project/a2ui)
+[![MCP Apps SEP-1865](https://img.shields.io/badge/MCP%20Apps-SEP--1865-26D07B)](https://apps.extensions.modelcontextprotocol.io/api/documents/Overview.html)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-informational)](LICENSE)
 
-An autonomous AI Agent built on **Google Agent Development Kit (ADK)** for **Cymbal Coffee Shop Demo**. Demonstrates real-time IoT inventory telemetry, consumption velocity forecasting, automated Purchase Order creation, equipment anomaly detection, A2UI visual cards, and A2A integration registered with **Gemini Enterprise**.
+Multi-demo **Gemini Enterprise** showcase for **Cymbal Coffee Roasters** (a synthetic Coffee-as-a-Service enterprise), deployed to GCP project **`gemini-ent-playground`** (`536372737225`, `us-central1`) and Gemini Enterprise engine **`cymbal-coffee-ge_1795523894616`** ([App Home](https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229?hl=en_US)).
 
-## Project Structure
-
-```
-cymbal-coffee-procurement-agent/
-├── app/                       # Core agent code
-│   ├── agent.py               # Main agent definition (root_agent + App)
-│   ├── a2ui_config.py         # A2UI schema manager, prompt builder, post-processing
-│   ├── fast_api_app.py        # FastAPI backend server (ADK + A2A routes)
-│   ├── app_utils/             # App utilities and helpers
-│   │   ├── a2a.py             # A2A route attachment (agent card + JSON-RPC)
-│   │   ├── services.py        # Session/artifact service factories
-│   │   ├── telemetry.py       # OpenTelemetry setup (Cloud Trace, Logging)
-│   │   └── typing.py          # Pydantic models (Feedback, etc.)
-│   └── tools/                 # Agent tool implementations
-│       ├── telemetry.py       # IoT bin telemetry, sensor events, anomaly detection
-│       ├── procurement.py     # Consumption analysis, purchase order creation
-│       └── notifications.py   # Customer and store manager notifications
-├── tests/                     # Unit, integration, and eval tests
-│   ├── unit/                  # Fast, isolated tests
-│   ├── integration/           # Agent stream and E2E server tests
-│   └── eval/                  # LLM-as-judge evaluation framework
-├── DEMO_SCRIPT.md             # 12-minute presentation and demo guide
-├── GEMINI.md                  # AI-assisted development guide
-├── Dockerfile                 # Container image for deployment
-├── pyproject.toml             # Project dependencies and tool config
-└── agents-cli-manifest.yaml   # agents-cli project metadata
-```
-
-> 💡 **Tip:** Use [Antigravity CLI](https://antigravity.google/) for AI-assisted development — project context is pre-configured in `GEMINI.md`.
-
-## Requirements
-
-Before you begin, ensure you have:
-- **uv**: Python package manager (used for all dependency management) — [Install](https://docs.astral.sh/uv/getting-started/installation/) ([add packages](https://docs.astral.sh/uv/concepts/dependencies/) with `uv add <package>`)
-- **agents-cli**: Agents CLI — Install with `uv tool install google-agents-cli`
-- **Google Cloud SDK**: For GCP services — [Install](https://cloud.google.com/sdk/docs/install)
-
-## Quick Start
-
-Install `agents-cli` and its skills if not already installed:
-
-```bash
-uvx google-agents-cli setup
-```
-
-Install required packages:
-
-```bash
-agents-cli install
-```
-
-Test the agent with a local web server:
-
-```bash
-agents-cli playground
-```
-
-You can also use features from the [ADK](https://adk.dev/) CLI with `uv run adk`.
-
-## Commands
-
-| Command              | Description                                                                                 |
-| -------------------- | ------------------------------------------------------------------------------------------- |
-| `agents-cli install` | Install dependencies using uv                                                               |
-| `agents-cli playground` | Launch local development environment                                                     |
-| `agents-cli lint`    | Run code quality checks                                                                     |
-| `agents-cli eval`    | Evaluate agent behavior (generate, grade, analyze — see `agents-cli eval --help`)           |
-| `uv run pytest tests/unit tests/integration` | Run unit and integration tests                                        |
-| [A2A Inspector](https://github.com/a2aproject/a2a-inspector) | Launch A2A Protocol Inspector                            |
-
-## 🛠️ Project Management
-
-| Command | What It Does |
-|---------|--------------|
-| `agents-cli scaffold enhance` | Add CI/CD pipelines and Terraform infrastructure |
-| `agents-cli infra cicd` | One-command setup of entire CI/CD pipeline + infrastructure |
-| `agents-cli scaffold upgrade` | Auto-upgrade to latest version while preserving customizations |
+**Demo 1 (Existing)** is preserved completely intact while **Demo 2 (New)** runs side by side on its own isolated Cloud Run service.
 
 ---
 
-## Development
+## Demo Catalog
 
-Edit your agent logic in `app/agent.py` and test with `agents-cli playground` — it auto-reloads on save.
+### Demo 1 (Existing): Procurement & Inventory Automation — A2A / A2UI Agent
+- **When to use this demo:** Show retail/operations audiences real-time IoT bean & milk telemetry, stockout velocity forecasting, automated PO approval, and rich A2UI visual cards inside Gemini Enterprise.
+- **Launch in Gemini Enterprise:** [Open Procurement Agent (`12250896375263118891`)](https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229/r/agent/12250896375263118891) · [Cloud Run Control Panel](https://cymbal-coffee-procurement-dashboard-536372737225.us-central1.run.app/dashboard) *(IAP-protected)*
+- **Full Walkthrough:** [DEMO_SCRIPT.md](DEMO_SCRIPT.md)
+- **Run it yourself (3 steps):**
+  1. Open the [Cloud Run Control Panel](https://cymbal-coffee-procurement-dashboard-536372737225.us-central1.run.app/dashboard) and click **Wake Up Demo (60m)** -> **Trigger Critical Bean Stock (12% SF)**.
+  2. Open the [Procurement Agent Chat](https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229/r/agent/12250896375263118891) and run the 4 copy-paste prompts in [DEMO_SCRIPT.md](DEMO_SCRIPT.md).
+  3. Switch back to the Control Panel to show `PO-CYMBAL-1001` generated live.
 
-For the demo walkthrough, see [DEMO_SCRIPT.md](DEMO_SCRIPT.md).
+### Demo 2 (New): Compliance & Packaging Workbench — SEP-1865 MCP App
+- **When to use this demo:** Show quality, legal, and compliance teams how unstructured Word SOPs (`.docx`) become a governed Clause DB with an on-rails SME review queue, live inline `.docx` redlines, cross-document partner impact flags, regulatory change scans, audit trails, and live `.docx` export inside Gemini Enterprise.
+- **Launch in Gemini Enterprise:** [Open Cymbal Coffee App Home](https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229?hl=en_US) *(select **Cymbal Compliance & Packaging Workbench**)* · [GE Console](https://console.cloud.google.com/gemini-enterprise/locations/global/engines/cymbal-coffee-ge_1795523894616/agentic/agents?project=gemini-ent-playground)
+- **Full Walkthrough:** [docs/COMPLIANCE_DEMO_SCRIPT.md](docs/COMPLIANCE_DEMO_SCRIPT.md)
+- **Run it yourself (3 steps):**
+  1. Open [Cymbal Coffee App Home](https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229?hl=en_US) and open the **Cymbal Compliance & Packaging Workbench** agent (backed by Cloud Run `cymbal-compliance-mcp`).
+  2. Paste Prompts 1–4 from [docs/COMPLIANCE_DEMO_SCRIPT.md](docs/COMPLIANCE_DEMO_SCRIPT.md) to walk through Review Queue -> Live `.docx` Redline & Partner Impacts -> Regulatory Impact Scan -> Recompiled `.docx` Export & Audit Trail.
+  3. Click **Reset Demo Data** in the workbench header between dry runs to restore the initial SOP state.
 
-## Deployment
+---
 
+## Local Developer Quick Start
+
+### Demo 1 (`app/` — Python 3.11–3.13 + `uv`)
 ```bash
-gcloud config set project <your-project-id>
-agents-cli deploy
+uv sync --all-groups
+uv run ruff check .
+uv run pytest tests/unit/ --cov=app --cov-fail-under=80
+uv run python local_tester/server.py   # Local A2UI canvas at http://localhost:8001
 ```
 
-To add CI/CD and Terraform, run `agents-cli scaffold enhance`.
-To set up your production infrastructure, run `agents-cli infra cicd`.
+### Demo 2 (`mcp_compliance_app/` — Node.js 20+ + `npm`)
+```bash
+cd mcp_compliance_app
+npm ci
+npm run build
+npm test
+npm run dev          # StreamableHTTP MCP server on http://localhost:8080/mcp
+```
 
-## Observability
+---
 
-Built-in telemetry exports to Cloud Trace, BigQuery, and Cloud Logging.
+## Repository Layout
 
-## A2A Inspector
+```text
+cymbal-coffee-procurement-agent/
+├── AGENTS.md                        # Cross-harness AI agent navigation & guardrails
+├── CONTRIBUTING.md                  # PR workflow, CI gates & adding Demo 3+
+├── GEMINI.md                        # Dual-demo ADK + MCP Apps developer quickstart
+├── DEMO_SCRIPT.md                   # Demo 1 (Existing): Procurement Agent walkthrough
+├── SECURITY.md                      # Vulnerability reporting & 2-layer security standards
+├── TODO.md                          # Active engineering & repo backlog
+├── CHANGELOG.md                     # Version history (Keep a Changelog)
+├── deployment_metadata.json         # Active GCP & Gemini Enterprise deployment identifiers
+├── app/                             # Demo 1: Python ADK/A2A Procurement Agent & FastAPI backend
+├── local_tester/                    # Demo 1: Local A2UI visual test harness
+├── mcp_compliance_app/              # Demo 2: TypeScript/React SEP-1865 Compliance MCP App
+├── docs/
+│   ├── COMPLIANCE_DEMO_SCRIPT.md    # Demo 2 (New): 15-minute live Compliance Workbench walkthrough
+│   ├── DEVELOPMENT_AND_DEPLOYMENT_FLOW.md
+│   └── adr/                         # Architecture Decision Records (ADR-001 through ADR-004)
+├── .agents/skills/                  # Curated repo-specific agent skills
+├── .github/workflows/               # PR checks + WIF Cloud Run CI/CD for both services
+└── tests/                           # Python unit, integration, hygiene & deploy contract tests
+```
 
-This agent supports the [A2A Protocol](https://a2a-protocol.org/). Use the [A2A Inspector](https://github.com/a2aproject/a2a-inspector) to test interoperability.
-See the [A2A Inspector docs](https://github.com/a2aproject/a2a-inspector) for details.
+---
+
+## Documentation & Architecture
+
+- **Contributor & Agent Guides:** [CONTRIBUTING.md](CONTRIBUTING.md) *(includes "Adding a New Demo")* · [AGENTS.md](AGENTS.md) · [GEMINI.md](GEMINI.md) · [SECURITY.md](SECURITY.md)
+- **CI/CD & Cloud Run Deployment:** [docs/DEVELOPMENT_AND_DEPLOYMENT_FLOW.md](docs/DEVELOPMENT_AND_DEPLOYMENT_FLOW.md) · [`.github/workflows/pr-checks.yml`](.github/workflows/pr-checks.yml) · [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) · [`.github/workflows/deploy-compliance-mcp.yml`](.github/workflows/deploy-compliance-mcp.yml)
+- **Architecture Decision Records:** [ADR-001](docs/adr/ADR-001-A2UI-Schema-Compatibility-and-Renderer-Design.md) · [ADR-002](docs/adr/ADR-002-Cloud-Run-Health-Probing-and-Custom-Catalog-Visualizations.md) · [ADR-003 (WIF CI/CD)](docs/adr/ADR-003-Automated-CI-CD-Deployment-via-GitHub-Actions.md) · [ADR-004 (Compliance MCP App)](docs/adr/ADR-004-Compliance-Workbench-MCP-App-Architecture.md)
+- **Roadmap & History:** [TODO.md](TODO.md) · [CHANGELOG.md](CHANGELOG.md)

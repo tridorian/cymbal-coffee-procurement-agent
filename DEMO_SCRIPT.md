@@ -1,6 +1,8 @@
 # Cymbal Coffee — Intelligent Procurement & Inventory Automation
 ## 🎥 Live Gemini Enterprise Demo & Presentation Script
 
+> **Demo 1 (Existing):** This script covers the existing **Cymbal Coffee Procurement & Inventory Automation** A2A/A2UI demo (preserved intact). Looking for **Demo 2 (New): Compliance & Packaging Workbench (MCP App)**? See [docs/COMPLIANCE_DEMO_SCRIPT.md](docs/COMPLIANCE_DEMO_SCRIPT.md).
+
 ---
 
 ## 🔗 Quick Access Demo Links & Resources
@@ -10,7 +12,8 @@
 | **Gemini Enterprise Agent UI** | [Launch Live Agent Chat (`12250896375263118891`)](https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229/r/agent/12250896375263118891) |
 | **Gemini Enterprise App Home** | [Open Gemini Enterprise App](https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229?hl=en_US) |
 | **Gemini Enterprise Console** | [GE Agents Console](https://console.cloud.google.com/gemini-enterprise/locations/global/engines/cymbal-coffee-ge_1795523894616/agentic/agents?project=gemini-ent-playground) |
-| **Cloud Run Control Panel Dashboard** | [https://cymbal-coffee-procurement-dashboard-536372737225.us-central1.run.app/dashboard](https://cymbal-coffee-procurement-dashboard-536372737225.us-central1.run.app/dashboard) *(IAP-protected — sign in with `@tridorian.com`)* |
+| **Cloud Run Control Panel Dashboard (Browser Portal)** | [https://cymbal-coffee-procurement-dashboard-536372737225.us-central1.run.app/dashboard](https://cymbal-coffee-procurement-dashboard-536372737225.us-central1.run.app/dashboard) *(Direct IAP SSO — sign in with `@tridorian.com`; zero CLI required; proxies `/api/*` to the A2A backend via OIDC)* |
+| **Cloud Run A2A Backend Service** | `cymbal-coffee-procurement-agent` (`--no-allow-unauthenticated --no-iap`; IAM-only backend registered in Gemini Enterprise `12250896375263118891` for Chat & Workflow Builder) |
 | **GCP Project ID** | `gemini-ent-playground` (`536372737225`) |
 | **Eval Pass Rate** | **100% (5/5 cases passed, mean score 4.40/5.0)** |
 
@@ -129,3 +132,13 @@ Open **[Gemini Enterprise Live Chat (`12250896375263118891`)](https://vertexaise
 1. **Zero Rush-Hour Stockouts**: Continuous IoT telemetry and consumption velocity forecasting ensure beans and milk are reordered *before* depletion.
 2. **25% Reduction in Inventory Holding Costs**: Reorders are calculated dynamically based on real-time consumption velocity.
 3. **10+ Hours/Week Saved per Store Manager**: Managers monitor and approve inventory replenishment straight from Gemini Enterprise without context switching.
+
+---
+
+## 🛠️ Zero-CLI Portal & Workflow Builder Auth Architecture (`401` Prevention)
+
+Demo 1 runs two Cloud Run services built from the same container image via `.github/workflows/deploy.yml` so both browser presenters (zero CLI) and Gemini Enterprise Chat / Workflow Builder authenticate cleanly without `401 Unauthorized` conflicts:
+
+1. **Browser Control Panel (`cymbal-coffee-procurement-dashboard`):** Keeps Cloud Run **Direct IAP** enabled for seamless `@tridorian.com` browser SSO. Its `/api/*` requests are proxied with a Google OIDC ID token to `BACKEND_AGENT_URL` (`cymbal-coffee-procurement-agent`) so telemetry alerts and generated POs stay 100% in sync.
+2. **A2A Backend (`cymbal-coffee-procurement-agent`):** Deploys IAM-only (`--no-allow-unauthenticated --no-iap`) and grants `roles/run.invoker` to `service-536372737225@gcp-sa-discoveryengine.iam.gserviceaccount.com` (for Gemini Enterprise Chat & Workflow Builder) and the dashboard runtime service account.
+3. **If Workflow Builder ever reports `401 Unauthorized`:** Confirm Gemini Enterprise Agent `12250896375263118891` points to the `cymbal-coffee-procurement-agent` `/a2a/app` endpoint (not the IAP-fronted dashboard URL) and re-run `.github/workflows/deploy.yml` to refresh `roles/run.invoker` bindings.

@@ -1,0 +1,47 @@
+{
+  "name": "cymbal-compliance-mcp-app",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Cymbal Coffee Roasters Compliance & Packaging Workbench MCP App (SEP-1865)",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build:ui": "vite build",
+    "build:server": "tsc -p tsconfig.server.json",
+    "build": "npm run typecheck && npm run build:ui && npm run build:server",
+    "start": "node dist/server/index.js",
+    "dev:server": "ENABLE_LOCAL_PREVIEW=true tsx watch src/server/index.ts",
+    "dev:ui": "vite build --watch",
+    "test": "vitest run",
+    "seed:samples": "node --import tsx scripts/generate_seed_files.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.0.0",
+    "@modelcontextprotocol/express": "2.0.0",
+    "@modelcontextprotocol/ext-apps": "^2.1.0",
+    "@modelcontextprotocol/node": "2.0.0",
+    "@modelcontextprotocol/server": "2.0.0",
+    "cors": "^2.8.5",
+    "docx": "^9.5.0",
+    "express": "^5.1.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "@vitejs/plugin-react": "^4.3.4",
+    "tsx": "^4.19.2",
+    "typescript": "^5.9.3",
+    "vite": "^6.0.0",
+    "vite-plugin-singlefile": "^2.3.0",
+    "vitest": "^3.1.1"
+  }
+}
