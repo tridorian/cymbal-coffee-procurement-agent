@@ -29,7 +29,8 @@ def test_default_capabilities():
     a2ui_extension = next(ext for ext in caps.extensions if "a2ui/v0.9" in ext.uri)
     assert a2ui_extension.params == {
         "supportedCatalogIds": [
-            "https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json"
+            "https://www.gstatic.com/vertexaisearch/a2ui/v0_9/gemini_enterprise_composite_catalog.json",
+            "https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json",
         ]
     }
 

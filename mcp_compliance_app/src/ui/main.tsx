@@ -1,7 +1,7 @@
 // Copyright 2026 Tridorian, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { App, McpUiHostContext } from "@modelcontextprotocol/ext-apps";
 import {
@@ -30,7 +30,36 @@ import { ReviewQueueView } from "./components/ReviewQueueView";
 import { DocxViewerEditor } from "./components/DocxViewerEditor";
 import { RegulatoryImpactView } from "./components/RegulatoryImpactView";
 import { RequirementsRegisterView } from "./components/RequirementsRegisterView";
+import { FocusedTaskCard } from "./components/FocusedTaskCard";
 import "./styles.css";
+
+const WORKBENCH_DEFAULT_TOOLS = new Set<ToolName>([
+  TOOL_NAMES.OPEN_COMPLIANCE_WORKBENCH,
+  TOOL_NAMES.RESET_DEMO_DATA,
+  TOOL_NAMES.GET_APP_STATE,
+]);
+
+function getPreviewQueryParams(): {
+  view: "card" | "workbench" | null;
+  tool: ToolName | null;
+  sopId: string | null;
+  clauseId: string | null;
+} {
+  if (typeof window === "undefined") {
+    return { view: null, tool: null, sopId: null, clauseId: null };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const viewParam = params.get("view");
+  const toolParam = params.get("tool") as ToolName | null;
+  const validTools = new Set<string>(Object.values(TOOL_NAMES));
+  return {
+    view:
+      viewParam === "card" || viewParam === "workbench" ? viewParam : null,
+    tool: toolParam && validTools.has(toolParam) ? toolParam : null,
+    sopId: params.get("sop_id"),
+    clauseId: params.get("clause_id"),
+  };
+}
 
 interface ReviewerPersona {
   id: string;
@@ -212,9 +241,35 @@ function WorkbenchSurface({
 }: WorkbenchSurfaceProps) {
   const theme = useDocumentTheme();
 
+  const previewParams = useMemo(() => getPreviewQueryParams(), []);
+
   const [state, setState] = useState<WorkbenchState | null>(
     initialPayload?.state ?? null,
   );
+  const [latestPayloadState, setLatestPayloadState] = useState<ToolPayload | null>(
+    initialPayload ?? null,
+  );
+  const [activeToolName, setActiveToolName] = useState<ToolName>(
+    initialPayload?.tool_name ??
+      previewParams.tool ??
+      TOOL_NAMES.OPEN_COMPLIANCE_WORKBENCH,
+  );
+  const [viewMode, setViewMode] = useState<"card" | "workbench">(() => {
+    if (previewParams.view) return previewParams.view;
+    if (
+      initialPayload?.tool_name &&
+      !WORKBENCH_DEFAULT_TOOLS.has(initialPayload.tool_name)
+    ) {
+      return "card";
+    }
+    if (
+      previewParams.tool &&
+      !WORKBENCH_DEFAULT_TOOLS.has(previewParams.tool)
+    ) {
+      return "card";
+    }
+    return "workbench";
+  });
   const [activeTab, setActiveTab] = useState<WorkbenchTab>(
     initialPayload?.state.active_tab ?? "queue",
   );
@@ -272,30 +327,44 @@ function WorkbenchSurface({
       cancelAnimationFrame(rafId);
       observer.disconnect();
     };
-  }, [app, standaloneMode, isFullscreen, activeTab, state]);
+  }, [app, standaloneMode, isFullscreen, activeTab, state, viewMode, latestPayloadState]);
 
   // Apply incoming host tool results whenever initialPayload updates
-  const applyPayload = useCallback((payload: ToolPayload) => {
-    setState(payload.state);
-    if (payload.tool_name === TOOL_NAMES.OPEN_SOP_DOCUMENT) {
-      setActiveTab("editor");
-    } else if (payload.tool_name === TOOL_NAMES.LIST_REVIEW_QUEUE) {
-      setActiveTab("queue");
-    } else if (payload.tool_name === TOOL_NAMES.ANALYZE_REGULATORY_IMPACT) {
-      setActiveTab("impact");
-    } else if (payload.tool_name === TOOL_NAMES.SEARCH_REQUIREMENTS_REGISTER) {
-      setActiveTab("register");
-    } else if (payload.tool_name === TOOL_NAMES.OPEN_COMPLIANCE_WORKBENCH) {
-      setActiveTab(payload.state.active_tab);
-    }
+  const applyPayload = useCallback(
+    (payload: ToolPayload, forceViewMode?: "card" | "workbench") => {
+      setState(payload.state);
+      setLatestPayloadState(payload);
+      setActiveToolName(payload.tool_name);
 
-    if (payload.docx_export) {
-      setLastExport(payload.docx_export);
-    }
-    if (payload.summary) {
-      setBanner({ text: payload.summary });
-    }
-  }, []);
+      if (forceViewMode) {
+        setViewMode(forceViewMode);
+      } else if (WORKBENCH_DEFAULT_TOOLS.has(payload.tool_name)) {
+        setViewMode("workbench");
+      } else {
+        setViewMode("card");
+      }
+
+      if (payload.tool_name === TOOL_NAMES.OPEN_SOP_DOCUMENT) {
+        setActiveTab("editor");
+      } else if (payload.tool_name === TOOL_NAMES.LIST_REVIEW_QUEUE) {
+        setActiveTab("queue");
+      } else if (payload.tool_name === TOOL_NAMES.ANALYZE_REGULATORY_IMPACT) {
+        setActiveTab("impact");
+      } else if (payload.tool_name === TOOL_NAMES.SEARCH_REQUIREMENTS_REGISTER) {
+        setActiveTab("register");
+      } else if (payload.tool_name === TOOL_NAMES.OPEN_COMPLIANCE_WORKBENCH) {
+        setActiveTab(payload.state.active_tab);
+      }
+
+      if (payload.docx_export) {
+        setLastExport(payload.docx_export);
+      }
+      if (payload.summary) {
+        setBanner({ text: payload.summary });
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     if (initialPayload) {
@@ -349,6 +418,34 @@ function WorkbenchSurface({
           const payload = await invokeTool(TOOL_NAMES.GET_APP_STATE, {});
           if (!cancelled && payload) {
             setState((prev) => prev ?? payload.state);
+          }
+          return;
+        }
+
+        if (previewParams.tool) {
+          const defaultArgs: Record<string, unknown> = {};
+          if (previewParams.tool === TOOL_NAMES.OPEN_SOP_DOCUMENT) {
+            defaultArgs.sop_id = previewParams.sopId ?? "CSOP-3510";
+            defaultArgs.clause_id = previewParams.clauseId ?? "CSOP-3510-4.4";
+          } else if (previewParams.tool === TOOL_NAMES.PROPOSE_CLAUSE_EDIT) {
+            defaultArgs.clause_id = previewParams.clauseId ?? "CSOP-3510-4.4";
+            defaultArgs.proposed_text =
+              "Single-serve coffee pods constructed with certified Compostable Barrier Film sold across EU+ markets shall display the harmonized EU sorting pictogram, certification ID (EN 13432 / TUV OK Compost), and explicit 'Industrially Compostable Only' wording verified per CTM-410 with >= 90% disintegration within 84 days.";
+            defaultArgs.rationale =
+              "Align CSOP-3510 §4.4 with CSOP-0000-2.2 and EU PPWR compostable pod labeling.";
+          } else if (previewParams.tool === TOOL_NAMES.ANALYZE_REGULATORY_IMPACT) {
+            defaultArgs.packet_id = "REG-EU-PPWR-2026";
+          } else if (previewParams.tool === TOOL_NAMES.EXPORT_RECOMPILED_DOCX) {
+            defaultArgs.sop_id = previewParams.sopId ?? "CSOP-3510";
+          } else if (previewParams.tool === TOOL_NAMES.SUBMIT_STORE_PURCHASE_ORDER) {
+            defaultArgs.store_id = "downtown-flagship";
+            defaultArgs.sku = "SUP-MILK-OAT-20L";
+            defaultArgs.quantity = 20;
+            defaultArgs.expedited = true;
+          }
+          const payload = await invokeTool(previewParams.tool, defaultArgs);
+          if (!cancelled && payload) {
+            applyPayload(payload, previewParams.view ?? undefined);
           }
           return;
         }
@@ -819,7 +916,97 @@ function WorkbenchSurface({
     }
   }, [invokeTool, activeActor]);
 
+  const handleInvokeOpsTool = useCallback(
+    async (name: ToolName, args: Record<string, unknown>) => {
+      try {
+        setBusyAction("ops");
+        const payload = await invokeTool(name, args);
+        if (payload) {
+          applyPayload(payload, "card");
+        }
+      } catch (err) {
+        setBanner({
+          text:
+            err instanceof Error
+              ? err.message
+              : "Could not complete operational request.",
+          isError: true,
+        });
+      } finally {
+        setBusyAction(null);
+      }
+    },
+    [invokeTool, applyPayload],
+  );
+
   const safeInsets = hostContext?.safeAreaInsets;
+
+  if (viewMode === "card" && !isFullscreen && state) {
+    return (
+      <div
+        ref={shellRef}
+        className="wb-shell wb-shell-compact"
+        data-theme-active={theme}
+        style={{
+          paddingTop: safeInsets?.top,
+          paddingRight: safeInsets?.right,
+          paddingBottom: safeInsets?.bottom,
+          paddingLeft: safeInsets?.left,
+        }}
+      >
+        <FocusedTaskCard
+          toolName={activeToolName}
+          state={state}
+          latestPayload={latestPayloadState}
+          activeActor={activeActor}
+          lastExport={lastExport}
+          busyAction={busyAction}
+          onOpenFullWorkbench={(tab) => {
+            if (tab) setActiveTab(tab);
+            setViewMode("workbench");
+          }}
+          onToggleFullscreen={handleToggleFullscreen}
+          onOpenClause={(sopId, clauseId) => {
+            setActiveToolName(TOOL_NAMES.OPEN_SOP_DOCUMENT);
+            void handleOpenClause(sopId, clauseId);
+          }}
+          onStageRedline={(clauseId, proposedText, rationale, partnerIds, packetId) => {
+            setActiveToolName(TOOL_NAMES.PROPOSE_CLAUSE_EDIT);
+            void handleStageRedline({
+              clause_id: clauseId,
+              proposed_text: proposedText,
+              rationale,
+              actor: activeActor,
+              cascade_partner_ids: partnerIds,
+              source_packet_id: packetId,
+            });
+          }}
+          onApproveRevision={(clauseId, newText, rationale, cascade, partnerIds) => {
+            setActiveToolName(TOOL_NAMES.COMMIT_CLAUSE_REVISION);
+            void handleApproveRevision({
+              clause_id: clauseId,
+              new_text: newText,
+              rationale,
+              actor: activeActor,
+              cascade_partner_clauses: cascade,
+              partner_clause_ids: partnerIds,
+            });
+          }}
+          onExportDocx={(sopId) => {
+            setActiveToolName(TOOL_NAMES.EXPORT_RECOMPILED_DOCX);
+            void handleExportDocx(sopId);
+          }}
+          onOpenAndStageImpact={(impact, packetId) => {
+            setActiveToolName(TOOL_NAMES.PROPOSE_CLAUSE_EDIT);
+            void handleOpenAndStageImpact(impact, packetId);
+          }}
+          onInvokeOpsTool={(name, args) => {
+            void handleInvokeOpsTool(name, args);
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -864,6 +1051,17 @@ function WorkbenchSurface({
               </select>
             )}
           </div>
+
+          {!WORKBENCH_DEFAULT_TOOLS.has(activeToolName) && !isFullscreen && (
+            <button
+              type="button"
+              className="wb-topbar-btn"
+              onClick={() => setViewMode("card")}
+              title="Return to compact focused task card"
+            >
+              Compact Card
+            </button>
+          )}
 
           <button
             type="button"

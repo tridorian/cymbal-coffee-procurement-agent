@@ -286,6 +286,65 @@ export async function dispatchComplianceTool(
       operationsStore.reset();
       return store.resetDemoData(rawArgs as ResetDemoDataArgs, actorCtx);
 
+    case TOOL_NAMES.LIST_CYMBAL_STORES: {
+      const args = rawArgs as { city?: string };
+      const stores = operationsStore.listStores(args.city);
+      const summaryLines = stores.map(
+        (s) => `- ${s.name} (${s.store_id}) · ${s.city} · Manager: ${s.manager} · ${s.status}`,
+      );
+      return {
+        tool_name: TOOL_NAMES.LIST_CYMBAL_STORES,
+        summary: `Found ${stores.length} Cymbal Coffee store(s):\n${summaryLines.join("\n")}`,
+        state: store.getState(actorCtx),
+        stores,
+      };
+    }
+
+    case TOOL_NAMES.GET_STORE_INVENTORY_STATUS: {
+      const args = rawArgs as { store_id?: string; status?: "CRITICAL" | "WARNING" | "HEALTHY" | "ALL" };
+      const bins = operationsStore.getInventoryStatus(args.store_id, args.status);
+      const lines = bins.map(
+        (b) => `- [${b.status}] ${b.store_name} — ${b.item_name}: ${b.level_percent}% (${b.unit_summary})`,
+      );
+      return {
+        tool_name: TOOL_NAMES.GET_STORE_INVENTORY_STATUS,
+        summary: `Inventory telemetry (${bins.length} bin(s)):\n${lines.join("\n")}`,
+        state: store.getState(actorCtx),
+        bins,
+      };
+    }
+
+    case TOOL_NAMES.LOOKUP_SUPPLIER_CATALOG: {
+      const args = rawArgs as { query?: string; category?: "Beans" | "Milk" | "Packaging" | "ALL" };
+      const items = operationsStore.lookupSuppliers(args.query, args.category);
+      const lines = items.map(
+        (i) => `- ${i.sku} (${i.supplier_name}): ${i.item_name} · $${i.unit_price_usd.toFixed(2)} · Lead: ${i.lead_time_hours}h · ${i.compliance_cert}`,
+      );
+      return {
+        tool_name: TOOL_NAMES.LOOKUP_SUPPLIER_CATALOG,
+        summary: `Approved supplier catalog (${items.length} item(s)):\n${lines.join("\n")}`,
+        state: store.getState(actorCtx),
+        items,
+      };
+    }
+
+    case TOOL_NAMES.SUBMIT_STORE_PURCHASE_ORDER: {
+      const args = rawArgs as { store_id: string; sku: string; quantity: number; expedited?: boolean; actor?: string };
+      const order = operationsStore.submitPurchaseOrder({
+        store_id: args.store_id,
+        sku: args.sku,
+        quantity: args.quantity,
+        expedited: args.expedited,
+        actor: actorCtx?.actorEmail ?? args.actor,
+      });
+      return {
+        tool_name: TOOL_NAMES.SUBMIT_STORE_PURCHASE_ORDER,
+        summary: `Purchase Order ${order.po_id} confirmed for ${order.store_id}: ${order.quantity}x ${order.item_name} (${order.sku}).`,
+        state: store.getState(actorCtx),
+        order,
+      };
+    }
+
     default:
       throw new Error(`Unknown compliance tool: ${String(name)}`);
   }
@@ -660,8 +719,9 @@ export function createComplianceMcpServer(
     },
   );
 
-  // 11. list_cymbal_stores (read-only general operations tool)
-  server.registerTool(
+  // 11. list_cymbal_stores (read-only general operations tool + compact UI card)
+  registerAppTool(
+    server,
     TOOL_NAMES.LIST_CYMBAL_STORES,
     {
       title: "List Cymbal Coffee Stores",
@@ -674,26 +734,22 @@ export function createComplianceMcpServer(
           .describe("Optional city or store name filter (e.g., San Francisco)."),
       }),
       annotations: READ_ONLY_ANNOTATIONS,
+      _meta: { ui: { resourceUri: WORKBENCH_RESOURCE_URI } },
     },
     async (args): Promise<CallToolResult> => {
-      const stores = operationsStore.listStores(args.city);
-      const summaryLines = stores.map(
-        (s) => `- ${s.name} (${s.store_id}) · ${s.city} · Manager: ${s.manager} · ${s.status}`,
+      const payload = await dispatchComplianceTool(
+        TOOL_NAMES.LIST_CYMBAL_STORES,
+        args,
+        store,
+        actorCtx,
       );
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Found ${stores.length} Cymbal Coffee store(s):\n${summaryLines.join("\n")}`,
-          },
-        ],
-        structuredContent: { stores },
-      };
+      return toToolResult(payload);
     },
   );
 
-  // 12. get_store_inventory_status (read-only general operations tool)
-  server.registerTool(
+  // 12. get_store_inventory_status (read-only general operations tool + compact UI card)
+  registerAppTool(
+    server,
     TOOL_NAMES.GET_STORE_INVENTORY_STATUS,
     {
       title: "Get Store Inventory Status",
@@ -710,27 +766,22 @@ export function createComplianceMcpServer(
           .describe("Optional telemetry severity filter."),
       }),
       annotations: READ_ONLY_ANNOTATIONS,
+      _meta: { ui: { resourceUri: WORKBENCH_RESOURCE_URI } },
     },
     async (args): Promise<CallToolResult> => {
-      const bins = operationsStore.getInventoryStatus(args.store_id, args.status);
-      const lines = bins.map(
-        (b) =>
-          `- [${b.status}] ${b.store_name} — ${b.item_name}: ${b.level_percent}% (${b.unit_summary})`,
+      const payload = await dispatchComplianceTool(
+        TOOL_NAMES.GET_STORE_INVENTORY_STATUS,
+        args,
+        store,
+        actorCtx,
       );
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Inventory telemetry (${bins.length} bin(s)):\n${lines.join("\n")}`,
-          },
-        ],
-        structuredContent: { bins },
-      };
+      return toToolResult(payload);
     },
   );
 
-  // 13. lookup_supplier_catalog (read-only general operations tool)
-  server.registerTool(
+  // 13. lookup_supplier_catalog (read-only general operations tool + compact UI card)
+  registerAppTool(
+    server,
     TOOL_NAMES.LOOKUP_SUPPLIER_CATALOG,
     {
       title: "Lookup Supplier Catalog",
@@ -744,27 +795,22 @@ export function createComplianceMcpServer(
           .describe("Optional product category filter."),
       }),
       annotations: READ_ONLY_ANNOTATIONS,
+      _meta: { ui: { resourceUri: WORKBENCH_RESOURCE_URI } },
     },
     async (args): Promise<CallToolResult> => {
-      const items = operationsStore.lookupSuppliers(args.query, args.category);
-      const lines = items.map(
-        (i) =>
-          `- ${i.sku} (${i.supplier_name}): ${i.item_name} · $${i.unit_price_usd.toFixed(2)} · Lead: ${i.lead_time_hours}h · ${i.compliance_cert}`,
+      const payload = await dispatchComplianceTool(
+        TOOL_NAMES.LOOKUP_SUPPLIER_CATALOG,
+        args,
+        store,
+        actorCtx,
       );
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Approved supplier catalog (${items.length} item(s)):\n${lines.join("\n")}`,
-          },
-        ],
-        structuredContent: { items },
-      };
+      return toToolResult(payload);
     },
   );
 
-  // 14. submit_store_purchase_order (governed write general operations tool)
-  server.registerTool(
+  // 14. submit_store_purchase_order (governed write general operations tool + compact UI card)
+  registerAppTool(
+    server,
     TOOL_NAMES.SUBMIT_STORE_PURCHASE_ORDER,
     {
       title: "Submit Store Purchase Order",
@@ -778,24 +824,16 @@ export function createComplianceMcpServer(
         actor: z.string().optional().describe("Requesting manager or operator."),
       }),
       annotations: WRITE_ANNOTATIONS,
+      _meta: { ui: { resourceUri: WORKBENCH_RESOURCE_URI } },
     },
     async (args): Promise<CallToolResult> => {
-      const order = operationsStore.submitPurchaseOrder({
-        store_id: args.store_id,
-        sku: args.sku,
-        quantity: args.quantity,
-        expedited: args.expedited,
-        actor: actorCtx?.actorEmail ?? args.actor,
-      });
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Purchase Order ${order.po_id} confirmed for ${order.store_id}: ${order.quantity}x ${order.item_name} (${order.sku}).`,
-          },
-        ],
-        structuredContent: { order },
-      };
+      const payload = await dispatchComplianceTool(
+        TOOL_NAMES.SUBMIT_STORE_PURCHASE_ORDER,
+        args,
+        store,
+        actorCtx,
+      );
+      return toToolResult(payload);
     },
   );
 

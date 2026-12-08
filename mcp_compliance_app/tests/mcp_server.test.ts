@@ -470,7 +470,8 @@ describe("Cymbal Coffee Compliance Workbench MCP Server", () => {
       params: { name: TOOL_NAMES.LIST_CYMBAL_STORES, arguments: {} },
     });
     expect(storesRes.status).toBe(200);
-    const storesContent = storesRes.json.result?.structuredContent as { stores?: Array<{ store_id: string }> };
+    const storesContent = storesRes.json.result?.structuredContent as ToolPayload;
+    expect(storesContent.tool_name).toBe(TOOL_NAMES.LIST_CYMBAL_STORES);
     expect(storesContent.stores?.length).toBeGreaterThanOrEqual(4);
 
     const invRes = await postMcpRpc(baseUrl, {

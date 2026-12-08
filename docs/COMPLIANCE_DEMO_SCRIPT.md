@@ -47,8 +47,10 @@ Open **Gemini Enterprise Console -> Apps -> `cymbal-coffee-ge_1795523894616` -> 
 
 After creating the Data Store:
 1. Open the Data Store -> **Actions** -> click **Reload custom actions**.
-2. Select all 9 tools and click **Enable actions**.
+2. Select all 14 tools and click **Enable actions**.
 3. Attach the Data Store under **Connected data stores** on `cymbal-coffee-ge_1795523894616`.
+
+> **Focused Task Cards vs. Full Workbench:** Specific task tools (`open_sop_document`, `propose_clause_edit`, `list_review_queue`, `analyze_regulatory_impact`, `search_requirements_register`, `export_recompiled_docx`, and the 4 operations tools) open as compact single-task cards sized for inline chat reading, with a one-click **Open Full Workbench** button when broader context is needed.
 
 ### Step C: Configure Agent Designer (Dedicated Agent)
 

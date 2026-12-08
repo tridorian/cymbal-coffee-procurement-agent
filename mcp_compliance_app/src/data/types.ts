@@ -329,6 +329,47 @@ export interface ResetDemoDataArgs {
   actor?: string;
 }
 
+export interface CymbalStoreInfo {
+  store_id: string;
+  name: string;
+  city: string;
+  manager: string;
+  status: "Operational" | "Attention Required";
+}
+
+export interface StoreBinTelemetryInfo {
+  bin_id: string;
+  store_id: string;
+  store_name: string;
+  item_name: string;
+  category: "Beans" | "Milk" | "Packaging";
+  level_percent: number;
+  status: "CRITICAL" | "WARNING" | "HEALTHY";
+  unit_summary: string;
+}
+
+export interface SupplierItemInfo {
+  sku: string;
+  supplier_name: string;
+  item_name: string;
+  category: "Beans" | "Milk" | "Packaging";
+  compliance_cert: string;
+  lead_time_hours: number;
+  unit_price_usd: number;
+}
+
+export interface StorePurchaseOrderInfo {
+  po_id: string;
+  store_id: string;
+  sku: string;
+  item_name: string;
+  quantity: number;
+  expedited: boolean;
+  status: "Submitted" | "Confirmed";
+  created_at: string;
+  created_by: string;
+}
+
 /**
  * Canonical structuredContent payload returned by every MCP tool.
  * Always includes the latest WorkbenchState snapshot so the UI stays in sync.
@@ -348,5 +389,9 @@ export interface ToolPayload {
   matched_packet?: RegulatoryChangePacket;
   search_results?: RegisterSearchResult;
   docx_export?: DocxExportPayload;
+  stores?: CymbalStoreInfo[];
+  bins?: StoreBinTelemetryInfo[];
+  items?: SupplierItemInfo[];
+  order?: StorePurchaseOrderInfo;
   [key: string]: unknown;
 }
