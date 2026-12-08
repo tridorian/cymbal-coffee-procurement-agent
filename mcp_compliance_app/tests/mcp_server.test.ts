@@ -165,7 +165,7 @@ describe("Cymbal Coffee Compliance Workbench MCP Server", () => {
     expect(body.openFlags).toBeGreaterThanOrEqual(12);
   });
 
-  it("handles MCP JSON-RPC initialize and exposes all 10 annotated tools in tools/list", async () => {
+  it("handles MCP JSON-RPC initialize and exposes all 14 annotated tools in tools/list", async () => {
     const init = await postMcpRpc(baseUrl, {
       jsonrpc: "2.0",
       id: rpcId++,
@@ -196,7 +196,7 @@ describe("Cymbal Coffee Compliance Workbench MCP Server", () => {
       _meta?: { ui?: { resourceUri?: string; visibility?: string[] } };
     }>;
 
-    expect(tools).toHaveLength(10);
+    expect(tools).toHaveLength(14);
     const toolMap = new Map(tools.map((t) => [t.name, t]));
 
     const expectedReadOnly = [
@@ -217,6 +217,19 @@ describe("Cymbal Coffee Compliance Workbench MCP Server", () => {
       expect(t?.annotations?.destructiveHint).toBe(false);
       expect(t?._meta?.ui?.resourceUri).toBe(WORKBENCH_RESOURCE_URI);
     }
+
+    for (const name of [
+      TOOL_NAMES.LIST_CYMBAL_STORES,
+      TOOL_NAMES.GET_STORE_INVENTORY_STATUS,
+      TOOL_NAMES.LOOKUP_SUPPLIER_CATALOG,
+    ]) {
+      const t = toolMap.get(name);
+      expect(t, `Operations tool ${name} should be registered`).toBeDefined();
+      expect(t?.annotations?.readOnlyHint).toBe(true);
+      expect(t?.annotations?.destructiveHint).toBe(false);
+    }
+    const submitPoTool = toolMap.get(TOOL_NAMES.SUBMIT_STORE_PURCHASE_ORDER);
+    expect(submitPoTool?.annotations?.readOnlyHint).toBe(false);
 
     const commitTool = toolMap.get(TOOL_NAMES.COMMIT_CLAUSE_REVISION);
     expect(commitTool?.annotations?.readOnlyHint).toBe(false);
@@ -447,5 +460,62 @@ describe("Cymbal Coffee Compliance Workbench MCP Server", () => {
     expect(
       resetPayload.state.sops.find((s) => s.sop_id === "CSOP-3510")?.revision,
     ).toBe("14.0");
+  });
+
+  it("supports general Cymbal Coffee store, inventory telemetry, supplier lookup, and PO tools", async () => {
+    const storesRes = await postMcpRpc(baseUrl, {
+      jsonrpc: "2.0",
+      id: rpcId++,
+      method: "tools/call",
+      params: { name: TOOL_NAMES.LIST_CYMBAL_STORES, arguments: {} },
+    });
+    expect(storesRes.status).toBe(200);
+    const storesContent = storesRes.json.result?.structuredContent as { stores?: Array<{ store_id: string }> };
+    expect(storesContent.stores?.length).toBeGreaterThanOrEqual(4);
+
+    const invRes = await postMcpRpc(baseUrl, {
+      jsonrpc: "2.0",
+      id: rpcId++,
+      method: "tools/call",
+      params: {
+        name: TOOL_NAMES.GET_STORE_INVENTORY_STATUS,
+        arguments: { status: "CRITICAL" },
+      },
+    });
+    expect(invRes.status).toBe(200);
+    const invContent = invRes.json.result?.structuredContent as { bins?: Array<{ status: string }> };
+    expect(invContent.bins?.length).toBeGreaterThanOrEqual(1);
+    expect(invContent.bins?.every((b) => b.status === "CRITICAL")).toBe(true);
+
+    const supRes = await postMcpRpc(baseUrl, {
+      jsonrpc: "2.0",
+      id: rpcId++,
+      method: "tools/call",
+      params: {
+        name: TOOL_NAMES.LOOKUP_SUPPLIER_CATALOG,
+        arguments: { category: "Milk" },
+      },
+    });
+    expect(supRes.status).toBe(200);
+    const supContent = supRes.json.result?.structuredContent as { items?: Array<{ sku: string }> };
+    expect(supContent.items?.[0]?.sku).toBe("SUP-MILK-OAT-20L");
+
+    const poRes = await postMcpRpc(baseUrl, {
+      jsonrpc: "2.0",
+      id: rpcId++,
+      method: "tools/call",
+      params: {
+        name: TOOL_NAMES.SUBMIT_STORE_PURCHASE_ORDER,
+        arguments: {
+          store_id: "downtown-flagship",
+          sku: "SUP-MILK-OAT-20L",
+          quantity: 4,
+        },
+      },
+    });
+    expect(poRes.status).toBe(200);
+    const poContent = poRes.json.result?.structuredContent as { order?: { po_id: string; status: string } };
+    expect(poContent.order?.po_id).toMatch(/^PO-CYMBAL-/);
+    expect(poContent.order?.status).toBe("Confirmed");
   });
 });
