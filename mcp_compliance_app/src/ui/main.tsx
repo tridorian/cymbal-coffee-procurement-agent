@@ -222,7 +222,7 @@ function WorkbenchSurface({
     useState<RegisterSubTab>("clauses");
   const [selectedPersonaId, setSelectedPersonaId] = useState<string>("elena");
   const [banner, setBanner] = useState<{ text: string; isError?: boolean } | null>(
-    initialPayload?.summary ? { text: initialPayload.summary } : null,
+    null,
   );
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [lastExport, setLastExport] = useState<DocxExportPayload | null>(
@@ -232,6 +232,7 @@ function WorkbenchSurface({
     hostContext?.displayMode === "fullscreen",
   );
   const initializedRef = useRef(false);
+  const shellRef = useRef<HTMLDivElement | null>(null);
 
   // Sync displayMode changes from host context
   useEffect(() => {
@@ -239,6 +240,39 @@ function WorkbenchSurface({
       setIsFullscreen(hostContext.displayMode === "fullscreen");
     }
   }, [hostContext?.displayMode]);
+
+  // Report compact inline height to the MCP Apps host whenever layout changes
+  useEffect(() => {
+    const el = shellRef.current;
+    if (!el || standaloneMode || !app || isFullscreen) return;
+    if (typeof ResizeObserver === "undefined") return;
+
+    let rafId = 0;
+    const reportSize = () => {
+      try {
+        const rect = el.getBoundingClientRect();
+        const height = Math.ceil(rect.height);
+        const width = Math.ceil(rect.width);
+        if (height > 0 && typeof app.sendSizeChanged === "function") {
+          void app.sendSizeChanged({ height, width });
+        }
+      } catch {
+        // Ignore host resize errors if host does not implement sendSizeChanged
+      }
+    };
+
+    reportSize();
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(reportSize);
+    });
+    observer.observe(el);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
+  }, [app, standaloneMode, isFullscreen, activeTab, state]);
 
   // Apply incoming host tool results whenever initialPayload updates
   const applyPayload = useCallback((payload: ToolPayload) => {
@@ -789,7 +823,8 @@ function WorkbenchSurface({
 
   return (
     <div
-      className="wb-shell"
+      ref={shellRef}
+      className={`wb-shell${isFullscreen ? " is-fullscreen" : ""}`}
       data-theme-active={theme}
       style={{
         paddingTop: safeInsets?.top,
@@ -798,18 +833,10 @@ function WorkbenchSurface({
         paddingLeft: safeInsets?.left,
       }}
     >
-      {/* Top Executive Header */}
+      {/* Clean Neutral Header */}
       <header className="wb-topbar">
         <div className="wb-brand">
-          <div className="wb-brand-mark" aria-hidden="true">
-            CC
-          </div>
-          <div className="wb-brand-text">
-            <span className="wb-brand-title">Cymbal Coffee Roasters</span>
-            <span className="wb-brand-subtitle">
-              Compliance &amp; Packaging Workbench
-            </span>
-          </div>
+          <span className="wb-brand-title">Compliance Workbench</span>
         </div>
 
         <div className="wb-topbar-controls">
@@ -914,7 +941,7 @@ function WorkbenchSurface({
             setActiveTab("register");
           }}
         >
-          <span>Requirements Register</span>
+          <span>Register</span>
           {state && (
             <span className="wb-tab-badge">{state.kpis.total_clauses}</span>
           )}

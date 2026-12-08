@@ -32,11 +32,13 @@ export interface DocxViewerEditorProps {
   busyAction: string | null;
 }
 
+type DocSectionTab = "clauses" | "overview" | "specs" | "history";
+
 const FLAG_LABELS: Record<FlagType, string> = {
   ambiguity: "Ambiguity",
   editorial: "Editorial",
   missing_source: "Missing Source",
-  cross_doc_conflict: "Cross-Doc Conflict",
+  cross_doc_conflict: "Conflict",
   clean: "Approved",
 };
 
@@ -198,8 +200,8 @@ export function DocxViewerEditor({
   onDismissExport,
   busyAction,
 }: DocxViewerEditorProps) {
-  const inspectorRef = useRef<HTMLElement | null>(null);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const [docSubTab, setDocSubTab] = useState<DocSectionTab>("clauses");
 
   const activeSop = useMemo<SopDocument | undefined>(() => {
     return (
@@ -235,6 +237,12 @@ export function DocxViewerEditor({
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
 
   useEffect(() => {
+    if (state.selected_clause_id) {
+      setDocSubTab("clauses");
+    }
+  }, [state.selected_sop_id, state.selected_clause_id]);
+
+  useEffect(() => {
     if (!selectedClause) return;
     const staged = state.staged_edits[selectedClause.clause_id];
     setDraftText(
@@ -244,7 +252,7 @@ export function DocxViewerEditor({
     setRationale(
       staged?.rationale ??
         (selectedClause.flag_type !== "clean"
-          ? `Clarify ${selectedClause.section_title.toLowerCase()} with deterministic limits and concise editorial language.`
+          ? `Clarify ${selectedClause.section_title.toLowerCase()} with measurable limits.`
           : ""),
     );
     setSourceInput(
@@ -263,7 +271,6 @@ export function DocxViewerEditor({
         try {
           dialog.showModal();
         } catch {
-          // Fallback if showModal is unsupported in a test DOM
           dialog.setAttribute("open", "true");
         }
       }
@@ -291,6 +298,17 @@ export function DocxViewerEditor({
     return counts;
   }, [state.clauses]);
 
+  const selectedIndex = sopClauses.findIndex(
+    (c) => c.clause_id === selectedClause?.clause_id,
+  );
+
+  const handlePrevClause = () => {
+    if (sopClauses.length === 0) return;
+    const prevIdx =
+      selectedIndex <= 0 ? sopClauses.length - 1 : selectedIndex - 1;
+    onSelectClause(sopClauses[prevIdx].clause_id);
+  };
+
   const handleNextFlag = () => {
     const flagged = sopClauses.filter((c) => c.flag_type !== "clean");
     if (flagged.length === 0) return;
@@ -308,7 +326,7 @@ export function DocxViewerEditor({
       proposed_text: draftText.trim(),
       rationale:
         rationale.trim() ||
-        "Staged deterministic and editorial wording refinement for SME review.",
+        "Staged deterministic wording refinement for SME review.",
       actor: activeActor,
       cascade_partner_ids: cascadePartners
         ? selectedClause.partner_clause_ids
@@ -323,7 +341,7 @@ export function DocxViewerEditor({
       new_text: draftText.trim(),
       rationale:
         rationale.trim() ||
-        "Approved updated compliance wording with deterministic acceptance criteria.",
+        "Approved updated compliance wording with measurable criteria.",
       actor: activeActor,
       cascade_partner_clauses:
         cascadePartners && selectedClause.partner_clause_ids.length > 0,
@@ -371,14 +389,21 @@ export function DocxViewerEditor({
   }
 
   const flaggedInDocCount = openFlagsBySop.get(activeSop.sop_id) ?? 0;
+  const diffTokens =
+    selectedClause && stagedForSelected
+      ? computeWordDiff(selectedClause.text, stagedForSelected.proposed_text)
+      : null;
 
   return (
-    <section aria-label="Document Editor">
-      {/* Top Document Toolbar */}
+    <section
+      aria-label="Document Editor"
+      style={{ display: "flex", flexDirection: "column", gap: "12px" }}
+    >
+      {/* Top Document Selector + Export */}
       <div className="doc-toolbar">
         <div className="doc-selector-group">
           <label htmlFor="sop-select" className="field-label">
-            Active SOP:
+            Document:
           </label>
           <select
             id="sop-select"
@@ -391,7 +416,7 @@ export function DocxViewerEditor({
               return (
                 <option key={sop.sop_id} value={sop.sop_id}>
                   {sop.sop_id} — {sop.title} (Rev {sop.revision})
-                  {flagCount > 0 ? ` · ${flagCount} flag${flagCount === 1 ? "" : "s"}` : " · Clean"}
+                  {flagCount > 0 ? ` · ${flagCount} open` : " · Clean"}
                 </option>
               );
             })}
@@ -399,300 +424,166 @@ export function DocxViewerEditor({
         </div>
 
         <div className="doc-toolbar-actions">
-          {flaggedInDocCount > 0 && (
-            <button
-              type="button"
-              className="btn btn-tint btn-sm"
-              onClick={handleNextFlag}
-            >
-              Next Flag ({flaggedInDocCount})
-            </button>
-          )}
           <button
             type="button"
             className="btn btn-primary btn-sm"
             disabled={busyAction !== null}
             onClick={handleDownloadClick}
           >
-            {busyAction === "export"
-              ? "Compiling Word (.docx)..."
-              : "Download Word (.docx)"}
+            {busyAction === "export" ? "Compiling .docx..." : "Export .docx"}
           </button>
         </div>
       </div>
 
-      {/* Main Split Workspace: Realistic .docx Page + Clause Inspector */}
-      <div className="doc-workspace">
-        {/* Left: Corporate Word (.docx) Page Preview */}
-        <div className="docx-canvas-wrap">
-          <article className="docx-page" aria-label={`${activeSop.sop_id} Document Preview`}>
-            <table className="docx-header-table">
-              <tbody>
-                <tr>
-                  <td colSpan={4} className="docx-header-brand">
-                    <span className="docx-header-cat">
-                      Cymbal Coffee Roasters · {activeSop.category}
-                    </span>
-                    <div className="docx-header-title">{activeSop.title}</div>
-                  </td>
-                </tr>
-                <tr>
-                  <td>
-                    <span className="docx-header-label">Document ID</span>
-                    <span className="docx-header-val mono-id">
-                      {activeSop.sop_id}
-                    </span>
-                  </td>
-                  <td>
-                    <span className="docx-header-label">Revision</span>
-                    <span className="docx-header-val">
-                      Rev {activeSop.revision}
-                    </span>
-                  </td>
-                  <td>
-                    <span className="docx-header-label">Effective Date</span>
-                    <span className="docx-header-val">
-                      {activeSop.effective_date}
-                    </span>
-                  </td>
-                  <td>
-                    <span className="docx-header-label">Owner</span>
-                    <span className="docx-header-val">{activeSop.owner}</span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-
-            {/* Scope */}
-            <div className="docx-section">
-              <h2 className="docx-section-heading">1. Scope &amp; Applicability</h2>
-              <p className="docx-body-text">
-                {renderTextWithDefinitions(
-                  activeSop.scope,
-                  state.definitions,
-                  `${activeSop.sop_id}-scope`,
-                )}
-              </p>
-            </div>
-
-            {/* Exemptions */}
-            {activeSop.exemptions.length > 0 && (
-              <div className="docx-section">
-                <h2 className="docx-section-heading">2. Exemptions</h2>
-                <ul className="docx-exemptions">
-                  {activeSop.exemptions.map((exemption, idx) => (
-                    <li key={`${activeSop.sop_id}-ex-${idx}`}>
-                      {renderTextWithDefinitions(
-                        exemption,
-                        state.definitions,
-                        `${activeSop.sop_id}-ex-${idx}`,
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {/* Requirements Clauses */}
-            <div className="docx-section">
-              <h2 className="docx-section-heading">
-                3. Compliance &amp; Quality Requirements
-              </h2>
-              {sopClauses.map((clause) => {
-                const isSelected = selectedClause?.clause_id === clause.clause_id;
-                const staged = state.staged_edits[clause.clause_id];
-                const isClean = clause.flag_type === "clean";
-                const diffTokens = staged
-                  ? computeWordDiff(clause.text, staged.proposed_text)
-                  : null;
-
-                return (
-                  <div
-                    key={clause.clause_id}
-                    role="button"
-                    tabIndex={0}
-                    className={[
-                      "docx-clause",
-                      isClean ? "is-approved" : `flag-${clause.flag_type}`,
-                      isSelected ? "is-selected" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    onClick={() => onSelectClause(clause.clause_id)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        onSelectClause(clause.clause_id);
-                      }
-                    }}
-                  >
-                    <div className="docx-clause-top">
-                      <span className="docx-clause-ref">
-                        §{clause.section_number} {clause.section_title}
-                      </span>
-                      <div className="docx-clause-pills">
-                        <span className="mono-id" style={{ color: "var(--wb-text-muted)" }}>
-                          {clause.clause_id}
-                        </span>
-                        <span className={`badge badge-${clause.flag_type}`}>
-                          {FLAG_LABELS[clause.flag_type]}
-                        </span>
-                        {staged && (
-                          <span className="badge badge-staged">
-                            Tracked Redline
-                          </span>
-                        )}
-                        {clause.partner_clause_ids.length > 0 && (
-                          <span className="badge badge-neutral">
-                            {clause.partner_clause_ids.length} Partner{" "}
-                            {clause.partner_clause_ids.length === 1 ? "SOP" : "SOPs"}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {diffTokens ? (
-                      <div className="redline-box">
-                        <span className="redline-label">
-                          Staged Tracked Changes · {staged.proposed_by}
-                        </span>
-                        <div>
-                          {diffTokens.map((tok, idx) => {
-                            if (tok.kind === "del") {
-                              return (
-                                <span key={idx}>
-                                  <del className="diff-del">{tok.text}</del>{" "}
-                                </span>
-                              );
-                            }
-                            if (tok.kind === "ins") {
-                              return (
-                                <span key={idx}>
-                                  <ins className="diff-ins">{tok.text}</ins>{" "}
-                                </span>
-                              );
-                            }
-                            return <span key={idx}>{tok.text} </span>;
-                          })}
-                        </div>
-                      </div>
-                    ) : (
-                      <p className="docx-clause-text">
-                        {renderTextWithDefinitions(
-                          clause.text,
-                          state.definitions,
-                          clause.clause_id,
-                        )}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Specification Table */}
-            {activeSop.spec_table.length > 0 && (
-              <div className="docx-section">
-                <h2 className="docx-section-heading">
-                  4. Specification Limits &amp; Test Verification
-                </h2>
-                <div className="docx-table-wrap">
-                  <table className="docx-spec-table">
-                    <thead>
-                      <tr>
-                        <th>Parameter</th>
-                        <th>Acceptance Limit</th>
-                        <th>Markets</th>
-                        <th>Test Method</th>
-                        <th>Notes</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {activeSop.spec_table.map((row, idx) => (
-                        <tr key={`${activeSop.sop_id}-spec-${idx}`}>
-                          <td>
-                            <strong>{row.parameter}</strong>
-                          </td>
-                          <td>{row.threshold}</td>
-                          <td>{row.markets}</td>
-                          <td className="mono-id">{row.test_method}</td>
-                          <td>{row.notes}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            {/* Revision History Appendix */}
-            {activeSop.revision_history.length > 0 && (
-              <div className="docx-section">
-                <h2 className="docx-section-heading">
-                  5. Revision History Appendix
-                </h2>
-                <div className="docx-table-wrap">
-                  <table className="docx-spec-table">
-                    <thead>
-                      <tr>
-                        <th>Rev</th>
-                        <th>Date</th>
-                        <th>Author</th>
-                        <th>Change Summary</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {activeSop.revision_history.map((rev, idx) => (
-                        <tr key={`${activeSop.sop_id}-rev-${idx}`}>
-                          <td className="mono-id">{rev.revision}</td>
-                          <td>{rev.date}</td>
-                          <td>{rev.author}</td>
-                          <td>{rev.summary}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            <footer className="docx-page-footer">
-              <span>
-                Cymbal Coffee Roasters — Controlled Quality &amp; Packaging Procedure
-              </span>
-              <span>
-                {activeSop.sop_id} · Rev {activeSop.revision} · Partner SOPs:{" "}
-                {activeSop.partner_sop_ids.length > 0
-                  ? activeSop.partner_sop_ids.join(", ")
-                  : "None"}
-              </span>
-            </footer>
-          </article>
-        </div>
-
-        {/* Right: Clause Inspector Panel */}
-        <aside
-          ref={inspectorRef}
-          className="inspector-panel"
-          aria-label="Clause Inspector"
+      {/* Document Section Sub-Tabs (Breaks SOP into focused sections) */}
+      <div className="doc-subtabs" role="tablist" aria-label="Document sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={docSubTab === "clauses"}
+          className={`filter-chip${docSubTab === "clauses" ? " is-active" : ""}`}
+          onClick={() => setDocSubTab("clauses")}
         >
+          Clauses ({sopClauses.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={docSubTab === "overview"}
+          className={`filter-chip${docSubTab === "overview" ? " is-active" : ""}`}
+          onClick={() => setDocSubTab("overview")}
+        >
+          Overview &amp; Scope
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={docSubTab === "specs"}
+          className={`filter-chip${docSubTab === "specs" ? " is-active" : ""}`}
+          onClick={() => setDocSubTab("specs")}
+        >
+          Spec Limits ({activeSop.spec_table.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={docSubTab === "history"}
+          className={`filter-chip${docSubTab === "history" ? " is-active" : ""}`}
+          onClick={() => setDocSubTab("history")}
+        >
+          Revision History ({activeSop.revision_history.length})
+        </button>
+      </div>
+
+      {/* Sub-Tab 1: Focused Clause-by-Clause Review & Redline Editor */}
+      {docSubTab === "clauses" && (
+        <>
+          <div className="clause-pill-strip" aria-label="Document clauses">
+            {sopClauses.map((clause) => {
+              const isSelected = selectedClause?.clause_id === clause.clause_id;
+              return (
+                <button
+                  key={clause.clause_id}
+                  type="button"
+                  className={`clause-pill${isSelected ? " is-active" : ""}`}
+                  onClick={() => onSelectClause(clause.clause_id)}
+                >
+                  <span
+                    className={`status-dot flag-${clause.flag_type}`}
+                    aria-hidden="true"
+                  />
+                  <span className="mono-id">§{clause.section_number}</span>
+                  <span className="clause-pill-label" title={clause.section_title}>
+                    {clause.section_title}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
           {selectedClause ? (
-            <>
-              <div className="inspector-header">
+            <article className="clause-focus-card" aria-label="Selected Clause">
+              <div className="clause-focus-header">
                 <div>
-                  <h3 className="inspector-title">
+                  <h3 className="clause-focus-title">
                     §{selectedClause.section_number} {selectedClause.section_title}
                   </h3>
-                  <div className="inspector-sub mono-id">
-                    {selectedClause.sop_id} · {selectedClause.clause_id}
+                  <div className="clause-meta-line">
+                    <span className="mono-id">
+                      {selectedClause.sop_id} · {selectedClause.clause_id}
+                    </span>
+                    <span>Markets: {selectedClause.market_scope.join(", ")}</span>
+                    <span>
+                      Clarity {Math.round(selectedClause.confidence_score * 100)}%
+                    </span>
                   </div>
                 </div>
-                <span className={`badge badge-${selectedClause.flag_type}`}>
-                  {FLAG_LABELS[selectedClause.flag_type]}
-                </span>
+
+                <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                  <span className={`badge badge-${selectedClause.flag_type}`}>
+                    {FLAG_LABELS[selectedClause.flag_type]}
+                  </span>
+                  {stagedForSelected && (
+                    <span className="badge badge-staged">Redline Staged</span>
+                  )}
+                  {sopClauses.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={handlePrevClause}
+                    >
+                      ← Prev
+                    </button>
+                  )}
+                  {flaggedInDocCount > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-tint btn-sm"
+                      onClick={handleNextFlag}
+                    >
+                      Next Flagged ({flaggedInDocCount}) →
+                    </button>
+                  )}
+                </div>
               </div>
 
-              {/* Plain-English Flag Explanation */}
+              {/* Current Text or Tracked Redline Diff */}
+              {diffTokens ? (
+                <div className="redline-box">
+                  <span className="redline-label">
+                    Staged Tracked Changes · {stagedForSelected?.proposed_by}
+                  </span>
+                  <div>
+                    {diffTokens.map((tok, idx) => {
+                      if (tok.kind === "del") {
+                        return (
+                          <span key={idx}>
+                            <del className="diff-del">{tok.text}</del>{" "}
+                          </span>
+                        );
+                      }
+                      if (tok.kind === "ins") {
+                        return (
+                          <span key={idx}>
+                            <ins className="diff-ins">{tok.text}</ins>{" "}
+                          </span>
+                        );
+                      }
+                      return <span key={idx}>{tok.text} </span>;
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="clause-text-box">
+                  {renderTextWithDefinitions(
+                    selectedClause.text,
+                    state.definitions,
+                    selectedClause.clause_id,
+                  )}
+                </div>
+              )}
+
+              {/* Finding Callout */}
               <div
                 className={`inspector-callout ${
                   selectedClause.flag_type === "clean"
@@ -704,47 +595,26 @@ export function DocxViewerEditor({
               >
                 {selectedClause.flag_type === "clean" ? (
                   <>
-                    <strong>Verified Deterministic Clause:</strong> This clause
-                    meets Cymbal clarity and provenance standards. You can still
-                    refine wording or export the updated Word document below.
+                    <strong>Approved:</strong> Meets clarity and provenance
+                    standards. Last updated by {selectedClause.last_updated_by}.
                   </>
                 ) : (
                   <>
-                    <strong>Why Flagged:</strong> {selectedClause.flag_reason}
+                    <strong>Finding:</strong> {selectedClause.flag_reason}
                   </>
                 )}
               </div>
 
-              {/* Metadata Grid */}
-              <div className="inspector-meta-grid">
-                <div className="inspector-meta-item">
-                  <span className="inspector-meta-label">Markets</span>
-                  <span>{selectedClause.market_scope.join(", ")}</span>
-                </div>
-                <div className="inspector-meta-item">
-                  <span className="inspector-meta-label">Category</span>
-                  <span>{selectedClause.product_category}</span>
-                </div>
-                <div className="inspector-meta-item">
-                  <span className="inspector-meta-label">Clarity Score</span>
-                  <span>{Math.round(selectedClause.confidence_score * 100)}%</span>
-                </div>
-                <div className="inspector-meta-item">
-                  <span className="inspector-meta-label">Last Updated</span>
-                  <span>{selectedClause.last_updated_by}</span>
-                </div>
-              </div>
-
-              {/* Source Citation Field */}
+              {/* Source Citation */}
               <div className="field-group">
                 <label htmlFor="source-input" className="field-label">
-                  Regulatory / Standard Source Citation
+                  Source Citation
                 </label>
                 <input
                   id="source-input"
                   type="text"
                   className="field-input"
-                  placeholder="e.g., ISTA-3A / Amazon SIOC / FDA 21 CFR 101"
+                  placeholder="e.g., ISTA-3A / FDA 21 CFR 101 / EU PPWR"
                   value={sourceInput}
                   onChange={(e) => setSourceInput(e.target.value)}
                 />
@@ -754,7 +624,7 @@ export function DocxViewerEditor({
               <div className="field-group">
                 <div className="field-label-row">
                   <label htmlFor="clause-editor" className="field-label">
-                    Clause Wording (Deterministic + Editorial)
+                    Proposed Clause Wording
                   </label>
                   {selectedClause.suggested_rewrite &&
                     draftText !== selectedClause.suggested_rewrite && (
@@ -765,14 +635,14 @@ export function DocxViewerEditor({
                           setDraftText(selectedClause.suggested_rewrite)
                         }
                       >
-                        Use Suggested Rewrite
+                        Use Suggested Fix
                       </button>
                     )}
                 </div>
                 <textarea
                   id="clause-editor"
                   className="field-textarea"
-                  rows={5}
+                  rows={4}
                   value={draftText}
                   onChange={(e) => setDraftText(e.target.value)}
                 />
@@ -781,13 +651,13 @@ export function DocxViewerEditor({
               {/* Rationale */}
               <div className="field-group">
                 <label htmlFor="rationale-input" className="field-label">
-                  Revision Rationale (Recorded in Audit Trail)
+                  Revision Rationale (Audit Trail)
                 </label>
                 <input
                   id="rationale-input"
                   type="text"
                   className="field-input"
-                  placeholder="Explain why this wording change is required..."
+                  placeholder="Briefly explain why this change is needed..."
                   value={rationale}
                   onChange={(e) => setRationale(e.target.value)}
                 />
@@ -797,7 +667,7 @@ export function DocxViewerEditor({
               {partnerClauses.length > 0 && (
                 <div className="partner-card">
                   <h4 className="partner-card-title">
-                    Partner Documents Impacted ({partnerClauses.length})
+                    Linked Partner Clauses ({partnerClauses.length})
                   </h4>
                   <div className="partner-list">
                     {partnerClauses.map((partner) => (
@@ -817,7 +687,7 @@ export function DocxViewerEditor({
                             onOpenClause(partner.sop_id, partner.clause_id)
                           }
                         >
-                          View
+                          Open
                         </button>
                       </div>
                     ))}
@@ -845,7 +715,7 @@ export function DocxViewerEditor({
                     onAskAssistant(selectedClause, activeSop, draftText)
                   }
                 >
-                  Ask Assistant to Tighten Wording
+                  Ask Assistant to Polish
                 </button>
                 <button
                   type="button"
@@ -854,9 +724,9 @@ export function DocxViewerEditor({
                   onClick={handleStage}
                 >
                   {busyAction === "stage"
-                    ? "Staging Redline..."
+                    ? "Staging..."
                     : stagedForSelected
-                      ? "Update Staged Redline"
+                      ? "Update Redline"
                       : "Stage Redline"}
                 </button>
                 <button
@@ -865,19 +735,165 @@ export function DocxViewerEditor({
                   disabled={busyAction !== null || !draftText.trim()}
                   onClick={handleApprove}
                 >
-                  {busyAction === "commit"
-                    ? "Approving..."
-                    : "Approve & Save"}
+                  {busyAction === "commit" ? "Approving..." : "Approve & Save"}
                 </button>
               </div>
-            </>
+            </article>
           ) : (
             <div className="empty-state">
-              Click any clause in the document preview to inspect and edit it.
+              No clauses are registered for {activeSop.sop_id}.
             </div>
           )}
-        </aside>
-      </div>
+        </>
+      )}
+
+      {/* Sub-Tab 2: Document Overview & Scope */}
+      {docSubTab === "overview" && (
+        <div className="sop-section-card">
+          <div className="sop-meta-grid">
+            <div>
+              <span className="sop-meta-label">Document ID</span>
+              <span className="mono-id">{activeSop.sop_id}</span>
+            </div>
+            <div>
+              <span className="sop-meta-label">Revision &amp; Status</span>
+              <span>
+                Rev {activeSop.revision} · {activeSop.status}
+              </span>
+            </div>
+            <div>
+              <span className="sop-meta-label">Effective Date</span>
+              <span>{activeSop.effective_date}</span>
+            </div>
+            <div>
+              <span className="sop-meta-label">Owner</span>
+              <span>{activeSop.owner}</span>
+            </div>
+          </div>
+
+          <div>
+            <h3 className="sop-section-heading">1. Scope &amp; Applicability</h3>
+            <p style={{ margin: "6px 0 0", color: "var(--wb-text-secondary)" }}>
+              {renderTextWithDefinitions(
+                activeSop.scope,
+                state.definitions,
+                `${activeSop.sop_id}-scope`,
+              )}
+            </p>
+          </div>
+
+          {activeSop.exemptions.length > 0 && (
+            <div>
+              <h3 className="sop-section-heading">2. Exemptions</h3>
+              <ul className="sop-exemptions" style={{ marginTop: "6px" }}>
+                {activeSop.exemptions.map((exemption, idx) => (
+                  <li key={`${activeSop.sop_id}-ex-${idx}`}>
+                    {renderTextWithDefinitions(
+                      exemption,
+                      state.definitions,
+                      `${activeSop.sop_id}-ex-${idx}`,
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div>
+            <h3 className="sop-section-heading">3. Linked Partner SOPs</h3>
+            <div className="queue-tags" style={{ marginTop: "6px" }}>
+              {activeSop.partner_sop_ids.length > 0 ? (
+                activeSop.partner_sop_ids.map((partnerId) => (
+                  <button
+                    key={partnerId}
+                    type="button"
+                    className="btn btn-sm mono-id"
+                    onClick={() => onSelectSop(partnerId)}
+                  >
+                    {partnerId} →
+                  </button>
+                ))
+              ) : (
+                <span style={{ color: "var(--wb-text-muted)", fontSize: "13px" }}>
+                  No linked partner SOPs.
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Sub-Tab 3: Specification Limits */}
+      {docSubTab === "specs" && (
+        <div className="data-table-card">
+          {activeSop.spec_table.length === 0 ? (
+            <div className="empty-state">
+              No specification limits recorded for {activeSop.sop_id}.
+            </div>
+          ) : (
+            <div className="data-table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Parameter</th>
+                    <th>Acceptance Limit</th>
+                    <th>Markets</th>
+                    <th>Test Method</th>
+                    <th>Notes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {activeSop.spec_table.map((row, idx) => (
+                    <tr key={`${activeSop.sop_id}-spec-${idx}`}>
+                      <td>
+                        <strong>{row.parameter}</strong>
+                      </td>
+                      <td>{row.threshold}</td>
+                      <td>{row.markets}</td>
+                      <td className="mono-id">{row.test_method}</td>
+                      <td>{row.notes}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Sub-Tab 4: Revision History */}
+      {docSubTab === "history" && (
+        <div className="data-table-card">
+          {activeSop.revision_history.length === 0 ? (
+            <div className="empty-state">
+              No revision history entries recorded for {activeSop.sop_id}.
+            </div>
+          ) : (
+            <div className="data-table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Rev</th>
+                    <th>Date</th>
+                    <th>Author</th>
+                    <th>Change Summary</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {activeSop.revision_history.map((rev, idx) => (
+                    <tr key={`${activeSop.sop_id}-rev-${idx}`}>
+                      <td className="mono-id">{rev.revision}</td>
+                      <td>{rev.date}</td>
+                      <td>{rev.author}</td>
+                      <td>{rev.summary}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Native HTML <dialog> Revision Certificate Fallback */}
       <dialog
@@ -897,16 +913,16 @@ export function DocxViewerEditor({
                   style={{
                     fontSize: "11px",
                     textTransform: "uppercase",
-                    letterSpacing: "0.06em",
-                    color: "var(--cymbal-accent)",
+                    letterSpacing: "0.05em",
+                    color: "var(--wb-accent-text)",
                     fontWeight: 700,
                   }}
                 >
-                  Word Document Ready for Vault Upload
+                  Word Document Ready
                 </div>
                 <h3
                   id="cert-dialog-title"
-                  style={{ margin: "2px 0 0", fontSize: "15.5px" }}
+                  style={{ margin: "2px 0 0", fontSize: "15px" }}
                 >
                   Revision Certificate — {lastExport.sop_id} (Rev{" "}
                   {lastExport.revision})
@@ -923,40 +939,46 @@ export function DocxViewerEditor({
             </div>
 
             <div className="cert-body">
-              <div className="cert-summary-box">
+              <div style={{ fontSize: "13px" }}>
                 <strong>{lastExport.filename}</strong> (
                 {(lastExport.byte_length / 1024).toFixed(1)} KB) ·{" "}
-                {lastExport.included_clause_count} structured clauses ·{" "}
+                {lastExport.included_clause_count} clauses ·{" "}
                 {lastExport.approved_changes_in_doc} approved revision
                 {lastExport.approved_changes_in_doc === 1 ? "" : "s"} included.
               </div>
 
-              <div className="inspector-meta-grid">
-                <div className="inspector-meta-item">
-                  <span className="inspector-meta-label">Certificate ID</span>
+              <div className="cert-grid">
+                <div>
+                  <span className="sop-meta-label">Certificate ID</span>
                   <span className="mono-id">
                     {lastExport.revision_certificate.certificate_id}
                   </span>
                 </div>
-                <div className="inspector-meta-item">
-                  <span className="inspector-meta-label">Document Checksum</span>
+                <div>
+                  <span className="sop-meta-label">Checksum</span>
                   <span className="mono-id">
                     {lastExport.revision_certificate.sha256_prefix}
                   </span>
                 </div>
-                <div className="inspector-meta-item">
-                  <span className="inspector-meta-label">Prepared By</span>
+                <div>
+                  <span className="sop-meta-label">Prepared By</span>
                   <span>{lastExport.generated_by}</span>
                 </div>
-                <div className="inspector-meta-item">
-                  <span className="inspector-meta-label">Timestamp</span>
+                <div>
+                  <span className="sop-meta-label">Timestamp</span>
                   <span>
                     {new Date(lastExport.generated_at).toLocaleString()}
                   </span>
                 </div>
               </div>
 
-              <p style={{ margin: 0, fontSize: "12.5px", color: "var(--wb-text-secondary)" }}>
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: "12.5px",
+                  color: "var(--wb-text-secondary)",
+                }}
+              >
                 {lastExport.revision_certificate.summary}
               </p>
 
@@ -990,29 +1012,29 @@ export function DocxViewerEditor({
                   style={{
                     fontSize: "12px",
                     fontWeight: 600,
-                    color: "var(--cymbal-accent-strong)",
+                    color: "var(--wb-accent-text)",
                   }}
                 >
                   {copyStatus}
                 </div>
               )}
-            </div>
 
-            <div className="cert-footer">
-              <button
-                type="button"
-                className="btn"
-                onClick={handleCopyCertificate}
-              >
-                Copy Certificate Summary
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => triggerDocxBlobDownload(lastExport)}
-              >
-                Download Word (.docx)
-              </button>
+              <div className="cert-actions">
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={handleCopyCertificate}
+                >
+                  Copy Certificate Summary
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => triggerDocxBlobDownload(lastExport)}
+                >
+                  Download Word (.docx)
+                </button>
+              </div>
             </div>
           </>
         )}
