@@ -31,7 +31,7 @@ const ACTION_LABELS: Record<AuditLogEntry["action"], string> = {
   reset_demo_data: "Workspace Reset",
 };
 
-const PAGE_SIZE = 6;
+const PAGE_SIZE = 5;
 
 const MARKET_OPTIONS: Array<MarketCode | "ALL"> = [
   "ALL",
@@ -138,7 +138,10 @@ export function RequirementsRegisterView({
   }, [state.audit_log, queryLower]);
 
   return (
-    <section aria-label="Requirements Register">
+    <section
+      aria-label="Requirements Register"
+      style={{ display: "flex", flexDirection: "column", gap: "12px" }}
+    >
       {/* Sub-Tabs */}
       <div className="subtab-bar" role="tablist" aria-label="Register views">
         <button
@@ -255,95 +258,88 @@ export function RequirementsRegisterView({
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Clause / SOP</th>
-                    <th>Requirement Text</th>
-                    <th>Markets</th>
-                    <th>Product Category</th>
-                    <th>External Source</th>
-                    <th>Status</th>
-                    <th>Action</th>
+                    <th style={{ width: "130px" }}>Clause</th>
+                    <th>Requirement</th>
+                    <th style={{ width: "68px", textAlign: "right" }}>Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {pagedClauses.length === 0 ? (
                     <tr>
-                      <td colSpan={7} style={{ textAlign: "center", padding: "24px" }}>
+                      <td colSpan={3} style={{ textAlign: "center", padding: "24px" }}>
                         No clauses match the current search and filter criteria.
                       </td>
                     </tr>
                   ) : (
                     pagedClauses.map((clause) => {
-                    const staged = Boolean(state.staged_edits[clause.clause_id]);
-                    const missingSource =
-                      !clause.external_source ||
-                      clause.external_source.trim() === "??";
+                      const staged = Boolean(state.staged_edits[clause.clause_id]);
+                      const missingSource =
+                        !clause.external_source ||
+                        clause.external_source.trim() === "??";
 
-                    return (
-                      <tr key={clause.clause_id}>
-                        <td>
-                          <div className="mono-id">{clause.clause_id}</div>
-                          <div style={{ fontSize: "11.5px", color: "var(--wb-text-muted)" }}>
-                            {clause.sop_id} · §{clause.section_number}
-                          </div>
-                        </td>
-                        <td style={{ maxWidth: "360px" }}>
-                          <div style={{ fontWeight: 700, marginBottom: "2px" }}>
-                            {clause.section_title}
-                          </div>
-                          <div style={{ color: "var(--wb-text-secondary)" }}>
-                            {clause.text}
-                          </div>
-                        </td>
-                        <td>
-                          <div className="queue-tags">
-                            {clause.market_scope.map((m) => (
-                              <span key={m} className="badge badge-neutral">
-                                {m}
+                      return (
+                        <tr key={clause.clause_id}>
+                          <td>
+                            <div className="mono-id">
+                              {clause.sop_id} · §{clause.section_number}
+                            </div>
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "4px" }}>
+                              <span className={`badge badge-${clause.flag_type}`}>
+                                {FLAG_LABELS[clause.flag_type]}
                               </span>
-                            ))}
-                          </div>
-                        </td>
-                        <td>{clause.product_category}</td>
-                        <td>
-                          {missingSource ? (
-                            <span className="badge badge-missing_source">
-                              Citation Needed
-                            </span>
-                          ) : (
-                            clause.external_source
-                          )}
-                        </td>
-                        <td>
-                          <div style={{ display: "flex", flexDirection: "column", gap: "4px", alignItems: "flex-start" }}>
-                            <span className={`badge badge-${clause.flag_type}`}>
-                              {FLAG_LABELS[clause.flag_type]}
-                            </span>
-                            {staged && (
-                              <span className="badge badge-staged">
-                                Redline Staged
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            onClick={() =>
-                              onOpenClause(clause.sop_id, clause.clause_id)
-                            }
-                          >
-                            Edit
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+                              {staged && (
+                                <span className="badge badge-staged">Staged</span>
+                              )}
+                            </div>
+                          </td>
+                          <td>
+                            <div style={{ fontWeight: 600, marginBottom: "2px", color: "var(--wb-text)" }}>
+                              {clause.section_title}
+                            </div>
+                            <div className="clause-excerpt-clamp">{clause.text}</div>
+                            <div
+                              style={{
+                                marginTop: "5px",
+                                display: "flex",
+                                flexWrap: "wrap",
+                                alignItems: "center",
+                                gap: "6px",
+                                fontSize: "11.5px",
+                                color: "var(--wb-text-muted)",
+                              }}
+                            >
+                              <span>{clause.market_scope.join(", ")}</span>
+                              <span>·</span>
+                              <span>{clause.product_category}</span>
+                              <span>·</span>
+                              {missingSource ? (
+                                <span className="badge badge-missing_source">
+                                  Citation Needed
+                                </span>
+                              ) : (
+                                <span>{clause.external_source}</span>
+                              )}
+                            </div>
+                          </td>
+                          <td style={{ textAlign: "right" }}>
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() =>
+                                onOpenClause(clause.sop_id, clause.clause_id)
+                              }
+                            >
+                              Edit
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
         {filteredClauses.length > PAGE_SIZE && (
           <div className="pager-bar">
             <span>

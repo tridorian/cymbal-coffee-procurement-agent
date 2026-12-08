@@ -108,7 +108,10 @@ export function RegulatoryImpactView({
   };
 
   return (
-    <section aria-label="Regulatory Impact and Rule Changes">
+    <section
+      aria-label="Regulatory Impact and Rule Changes"
+      style={{ display: "flex", flexDirection: "column", gap: "12px" }}
+    >
       {/* 3 One-Click Incoming Change Cards */}
       <div className="packet-grid">
         {state.change_packets.map((packet) => {
@@ -266,7 +269,7 @@ export function RegulatoryImpactView({
                   key={`${impact.sop_id}-${impact.clause_id}`}
                   className="impact-diff-card"
                 >
-                  <div className="queue-card-header">
+                  <div className="queue-card-top">
                     <div className="queue-card-meta">
                       <span className="mono-id">
                         {impact.sop_id} · §{impact.section_number}
@@ -279,13 +282,7 @@ export function RegulatoryImpactView({
                             : "Low Impact"}
                       </span>
                       {alreadyStaged && (
-                        <span className="badge badge-staged">Staged in Document</span>
-                      )}
-                      {impact.partner_clause_ids.length > 0 && (
-                        <span className="badge badge-neutral">
-                          {impact.partner_clause_ids.length} Partner SOP{" "}
-                          {impact.partner_clause_ids.length === 1 ? "Link" : "Links"}
-                        </span>
+                        <span className="badge badge-staged">Staged</span>
                       )}
                     </div>
 
@@ -298,54 +295,43 @@ export function RegulatoryImpactView({
                       }
                     >
                       {busyAction === `stage-${impact.clause_id}`
-                        ? "Opening & Staging..."
-                        : "Open & Stage in Document"}
+                        ? "Staging..."
+                        : "Open & Stage →"}
                     </button>
                   </div>
 
                   <div>
-                    <h4 style={{ margin: 0, fontSize: "14px", fontWeight: 700 }}>
-                      {impact.section_title}{" "}
-                      <span
-                        style={{
-                          fontWeight: 500,
-                          fontSize: "12.5px",
-                          color: "var(--wb-text-muted)",
-                        }}
-                      >
-                        — {impact.sop_title}
-                      </span>
+                    <h4 className="queue-card-title">
+                      {impact.section_title}
+                      <span className="queue-card-subtitle">{impact.sop_title}</span>
                     </h4>
-                    <p
-                      style={{
-                        margin: "4px 0 0",
-                        fontSize: "12.5px",
-                        color: "var(--wb-text-secondary)",
-                      }}
-                    >
+                    <p className="queue-card-reason" style={{ marginTop: "4px" }}>
                       {impact.impact_summary}
                     </p>
                   </div>
 
-                  <div className="diff-columns">
-                    <div className="diff-pane is-before">
-                      <span className="diff-pane-label">Current Clause Text</span>
-                      <span className="diff-del">{impact.current_text}</span>
+                  <details className="impact-diff-toggle">
+                    <summary>Preview Current vs. Proposed Redline</summary>
+                    <div className="diff-columns">
+                      <div className="diff-pane">
+                        <span className="diff-pane-label">Current Clause Text</span>
+                        <span className="diff-del">{impact.current_text}</span>
+                      </div>
+                      <div className="diff-pane">
+                        <span className="diff-pane-label">Proposed Redline Update</span>
+                        <span className="diff-ins">{impact.proposed_text}</span>
+                      </div>
                     </div>
-                    <div className="diff-pane is-after">
-                      <span className="diff-pane-label">Proposed Redline Update</span>
-                      <span className="diff-ins">{impact.proposed_text}</span>
+                    <div
+                      style={{
+                        marginTop: "6px",
+                        fontSize: "12px",
+                        color: "var(--wb-text-muted)",
+                      }}
+                    >
+                      <strong>Rationale:</strong> {impact.rationale}
                     </div>
-                  </div>
-
-                  <div
-                    style={{
-                      fontSize: "12px",
-                      color: "var(--wb-text-muted)",
-                    }}
-                  >
-                    <strong>Rationale:</strong> {impact.rationale}
-                  </div>
+                  </details>
                 </article>
               );
             })

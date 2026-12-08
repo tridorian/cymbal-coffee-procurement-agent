@@ -822,6 +822,23 @@ summary:focus-visible {
   font-weight: 600;
 }
 
+.clause-pill-label {
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clause-excerpt-clamp {
+  color: var(--wb-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 .status-dot {
   width: 7px;
   height: 7px;
@@ -1132,7 +1149,7 @@ summary:focus-visible {
 
 .packet-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 10px;
 }
 
@@ -1170,6 +1187,70 @@ summary:focus-visible {
   font-size: 12.5px;
   color: var(--wb-text-secondary);
   line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.impact-diff-card {
+  background: var(--wb-surface);
+  border: 1px solid var(--wb-border);
+  border-radius: var(--wb-radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.impact-diff-toggle {
+  border-top: 1px solid var(--wb-border-subtle);
+  padding-top: 8px;
+}
+
+.impact-diff-toggle > summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--wb-accent-text);
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.impact-diff-toggle > summary::before {
+  content: "+";
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.impact-diff-toggle[open] > summary::before {
+  content: "−";
+}
+
+.diff-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.diff-pane {
+  background: var(--wb-surface-muted);
+  border: 1px solid var(--wb-border-subtle);
+  border-radius: var(--wb-radius-sm);
+  padding: 8px 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.diff-pane-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--wb-text-muted);
+  margin-bottom: 4px;
 }
 
 .custom-rule-panel {

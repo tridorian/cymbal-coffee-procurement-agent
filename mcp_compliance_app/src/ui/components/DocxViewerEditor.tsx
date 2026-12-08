@@ -493,7 +493,9 @@ export function DocxViewerEditor({
                     aria-hidden="true"
                   />
                   <span className="mono-id">§{clause.section_number}</span>
-                  <span>{clause.section_title}</span>
+                  <span className="clause-pill-label" title={clause.section_title}>
+                    {clause.section_title}
+                  </span>
                 </button>
               );
             })}

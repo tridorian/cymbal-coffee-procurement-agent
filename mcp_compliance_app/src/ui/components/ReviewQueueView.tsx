@@ -15,7 +15,7 @@ export interface ReviewQueueViewProps {
   busy: boolean;
 }
 
-const PAGE_SIZE = 5;
+const PAGE_SIZE = 4;
 
 const FLAG_PRIORITY: Record<OpenFlagType, number> = {
   cross_doc_conflict: 0,
