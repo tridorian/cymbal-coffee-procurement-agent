@@ -2,6 +2,7 @@
 
 import json
 import logging
+import pathlib
 import re
 import unicodedata
 from typing import Any
@@ -11,12 +12,16 @@ from a2ui.a2a.extension import get_a2ui_agent_extension
 from a2ui.basic_catalog.provider import BasicCatalog
 from a2ui.schema.constants import VERSION_0_8, VERSION_0_9
 from a2ui.schema.manager import A2uiSchemaManager
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, ValidationError
 from referencing import Registry, Resource
 
 logger = logging.getLogger(__name__)
 
 A2UI_VERSION = VERSION_0_9
+GE_COMPOSITE_CATALOG_ID = (
+    "https://www.gstatic.com/vertexaisearch/a2ui/v0_9/"
+    "gemini_enterprise_composite_catalog.json"
+)
 
 schema_manager = A2uiSchemaManager(
     version=A2UI_VERSION,
@@ -24,12 +29,32 @@ schema_manager = A2uiSchemaManager(
         BasicCatalog.get_config(version=A2UI_VERSION),
     ],
 )
-A2UI_CATALOG_ID = schema_manager.supported_catalog_ids[0]
+BASIC_CATALOG_ID = schema_manager.supported_catalog_ids[0]
+A2UI_CATALOG_ID = GE_COMPOSITE_CATALOG_ID
 v08_schema_manager = A2uiSchemaManager(
     version=VERSION_0_8,
     catalogs=[
         BasicCatalog.get_config(version=VERSION_0_8),
     ],
+)
+
+_SCHEMAS_DIR = pathlib.Path(__file__).resolve().parent / "schemas"
+GE_COMPOSITE_COMPONENTS = frozenset(
+    {
+        "MaterialCard",
+        "MaterialColumn",
+        "MaterialRow",
+        "MaterialText",
+        "MaterialDivider",
+        "MaterialIcon",
+        "MaterialBadge",
+        "MaterialProgressBar",
+        "MaterialButton",
+        "MaterialTable",
+        "Stepper",
+        "MaterialExpansionPanel",
+        "VegaChart",
+    }
 )
 
 ROLE_DESCRIPTION = (
@@ -49,52 +74,33 @@ ROLE_DESCRIPTION = (
 UI_DESCRIPTION = f"""\
 RESPONSE FORMAT:
 Write a brief 1-2 sentence summary, then output A2UI wire-protocol JSON inside <a2ui-json> and </a2ui-json> tags.
-ALWAYS output an A2UI card for every response (inventory, analysis, PO confirmation, diagnostics, chart requests). Max 15 components.
+ALWAYS output an A2UI card for every response (inventory, analysis, PO confirmation, diagnostics, chart requests). Max 20 components.
 
 OUTPUT: A JSON array with TWO messages: first createSurface, then updateComponents.
 Every message MUST include "version":"v0.9". The createSurface message MUST use catalogId "{A2UI_CATALOG_ID}".
 The updateComponents list uses flat components: {{"id":"...", "component":"TypeName", ...props}}.
 The FIRST component MUST have id "root".
 
-ALLOWED A2UI 0.9 COMPONENTS ONLY (Other components like WebFrameSrcdoc cause Form Validation Error):
-Card:    props = {{"child": "<component_id>"}}            ← ONLY 'child'. NO title/label/header.
-Column:  props = {{"children": ["id1","id2"], "justify": "start"|"spaceBetween"|"spaceAround"|"spaceEvenly"|"center"|"end"|"stretch", "align": "start"|"center"|"end"|"stretch"}}
-Row:     props = same as Column
-Text:    props = {{"text": "...", "variant": "h1"|"h2"|"h3"|"h4"|"h5"|"body"|"caption"}}
-Button:  props = {{"child": "<label_id>", "variant": "primary"|"default"|"borderless", "action": {{"event":{{"name":"action_name", "context":{{"message":"..."}}}}}}}}
-Divider: props = {{"axis": "horizontal"|"vertical"}}
+PREFERRED GEMINI ENTERPRISE COMPOSITE CATALOG v0.9 COMPONENTS:
+- MaterialCard: props = {{"appearance": "outlined"|"raised", "align": "stretch", "children": ["id1", ...]}}
+- MaterialColumn / MaterialRow: props = {{"children": ["id1", "id2"], "justify": "start"|"spaceBetween"|"center"|"end", "align": "start"|"center"|"end"|"stretch"}}
+- MaterialText: props = {{"text": "...", "usageHint": "h1"|"h2"|"h3"|"h4"|"h5"|"body"|"caption"|"subtitle1"|"subtitle2"}}
+- MaterialIcon: props = {{"icon": "warning"|"check_circle"|"local_shipping"|"build_circle"|"mark_email_read", "color": "primary"|"accent"|"warn"}}
+- MaterialBadge: props = {{"text": "3", "color": "primary"|"accent"|"warn", "children": ["icon_id"]}}
+- MaterialProgressBar: props = {{"mode": "determinate", "value": 0..100, "color": "primary"|"accent"|"warn", "ariaLabel": "..."}}
+- MaterialButton: props = {{"label": "...", "leadingIcon": "shopping_cart", "appearance": "filled"|"outlined"|"tonal", "color": "primary"|"warn", "action": {{"event":{{"name":"action_name", "context":{{"message":"..."}}}}}}}}
+- MaterialDivider: props = {{}}
+- MaterialTable: props = {{"columns": [{{"header": "Detail", "field": "k"}}], "rows": [{{"k": "string_value"}}]}}
+- Stepper: props = {{"activeStep": 2, "steps": [{{"title": "...", "helpText": "...", "status": "completed"|"in_progress"|"pending"}}]}}
+- VegaChart: props = {{"spec": {{...Vega-Lite v5 JSON spec...}}, "height": 220}}
 
 STRICT RULES TO PREVENT FORM VALIDATION ERRORS:
-1. Card has ONLY "child" — no other properties.
-2. Use "justify" and "align" on Row/Column — NOT "distribution", "alignment", or "mainAxisAlignment".
-3. Text variant ONLY: h1 h2 h3 h4 h5 body caption.
-4. No emoji — ASCII text only.
-5. Every ID in "child" / "children" MUST exist as a component in the same updateComponents.
-6. Put card titles as Text h2 components inside the Column.
-7. FORBIDDEN: WebFrameSrcdoc, WebFrameUrl, or custom component names.
-8. Do NOT use beginRendering, surfaceUpdate, type, explicitList, usageHint, primary, or literalString.
-
-CHARTS & VISUAL TELEMETRY:
-- For chart/graph requests: render a visual A2UI card with progress bars (e.g. "[========..] 78%"), stock status badges (CRITICAL/WARNING/HEALTHY), and formatted metric rows.
-- STRICT CATALOG REQUIREMENT: You MUST ONLY use valid A2UI 0.9 components: Card, Column, Row, Text, Button, Divider, Image, Icon.
-- NEVER use WebFrameSrcdoc or WebFrameUrl — they are unsupported extensions in v0.9 and cause form validation errors.
-
-Structure of <a2ui-json> block:
-<a2ui-json>
-[
-  {{"version":"v0.9", "createSurface":{{"surfaceId":"cardSurface", "catalogId":"{A2UI_CATALOG_ID}"}}}},
-  {{"version":"v0.9", "updateComponents":{{"surfaceId":"cardSurface", "components":[
-      {{"id":"root",    "component":"Card",   "child":"col"}},
-      {{"id":"col",     "component":"Column", "children":["title","divider","bar1","btn"], "justify":"start", "align":"stretch"}},
-      {{"id":"title",   "component":"Text",   "text":"Fleet Inventory Telemetry", "variant":"h2"}},
-      {{"id":"divider", "component":"Divider","axis":"horizontal"}},
-      {{"id":"bar1",    "component":"Text",   "text":"Oat Milk [==........] 6.2% CRITICAL", "variant":"body"}},
-      {{"id":"btn",     "component":"Button", "child":"btnText", "variant":"primary", "action":{{"event":{{"name":"reorder", "context":{{"message":"Reorder Oat Milk"}}}}}}}},
-      {{"id":"btnText", "component":"Text",   "text":"Reorder Oat Milk", "variant":"body"}},
-      {{"id":"val1",    "component":"Text",   "text":"[========..] 23.0% OK", "variant":"body"}}
-  ]}}}}
-]
-</a2ui-json>
+1. MaterialCard uses "children" (array of IDs) — NOT "child".
+2. MaterialText uses "usageHint" — NOT "variant".
+3. MaterialButton uses "label" — NOT "child".
+4. Every cell in MaterialTable.rows MUST be a string.
+5. No emoji — ASCII text only.
+6. Every ID in "children" MUST exist as a component in the same updateComponents.
 
 TOOL USAGE:
 - Always call get_bin_telemetry() for inventory — never fabricate stock levels
@@ -124,7 +130,7 @@ def get_a2ui_extensions():
         get_a2ui_agent_extension(
             A2UI_VERSION,
             schema_manager.accepts_inline_catalogs,
-            schema_manager.supported_catalog_ids,
+            [GE_COMPOSITE_CATALOG_ID, BASIC_CATALOG_ID],
         ),
     ]
 
@@ -147,13 +153,93 @@ def _schema_validator(
     return Draft202012Validator(catalog.s2c_schema, registry=registry)
 
 
+def _load_ge_composite_catalog() -> tuple[dict[str, Any], Registry]:
+    """Load the vendored GE v0.9 composite catalog and common_types offline."""
+    catalog = json.loads(
+        (_SCHEMAS_DIR / "gemini_enterprise_composite_catalog.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    common_types = json.loads(
+        (_SCHEMAS_DIR / "common_types.json").read_text(encoding="utf-8")
+    )
+    registry = (
+        Registry()
+        .with_resource(
+            GE_COMPOSITE_CATALOG_ID,
+            Resource.from_contents(catalog),
+        )
+        .with_resource(
+            "https://a2ui.org/specification/v0_9/catalog.json",
+            Resource.from_contents(catalog),
+        )
+        .with_resource(
+            "https://a2ui.org/specification/v0_9/common_types.json",
+            Resource.from_contents(common_types),
+        )
+    )
+    return catalog, registry
+
+
+def _validate_ge_composite_messages(messages: list[dict[str, Any]]) -> None:
+    """Validate GE Composite Catalog v0.9 messages and every component offline."""
+    catalog, registry = _load_ge_composite_catalog()
+    defs = catalog.get("$defs", {})
+    components_map = catalog.get("components", {})
+
+    for message in messages:
+        if message.get("version") != "v0.9":
+            raise ValidationError("Every A2UI v0.9 message must set version='v0.9'.")
+        if "createSurface" in message:
+            cs = message["createSurface"]
+            if not isinstance(cs, dict) or not cs.get("surfaceId"):
+                raise ValidationError("createSurface requires a non-empty surfaceId.")
+            continue
+        if "updateComponents" in message:
+            uc = message["updateComponents"]
+            if not isinstance(uc, dict) or not isinstance(uc.get("components"), list):
+                raise ValidationError("updateComponents requires a components list.")
+            for comp in uc["components"]:
+                if not isinstance(comp, dict) or not comp.get("id"):
+                    raise ValidationError("Every component requires a non-empty id.")
+                comp_type = comp.get("component")
+                if comp_type not in components_map:
+                    raise ValidationError(
+                        f"Unknown GE Composite component: {comp_type!r}"
+                    )
+                wrapped_schema = {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "$defs": defs,
+                    **components_map[comp_type],
+                }
+                Draft202012Validator(wrapped_schema, registry=registry).validate(comp)
+            continue
+        if "updateDataModel" in message or "deleteSurface" in message:
+            continue
+        raise ValidationError(f"Unsupported A2UI v0.9 message keys: {list(message)}")
+
+
 def validate_a2ui_message(message: dict[str, Any]) -> None:
     """Raise jsonschema.ValidationError when a message is not valid A2UI v0.9."""
+    if (
+        isinstance(message.get("createSurface"), dict)
+        and message["createSurface"].get("catalogId") == GE_COMPOSITE_CATALOG_ID
+    ):
+        _validate_ge_composite_messages([message])
+        return
     _schema_validator().validate(message)
 
 
 def validate_a2ui_messages(messages: list[dict[str, Any]]) -> None:
     """Validate every A2UI v0.9 wire message in order."""
+    is_composite = any(
+        isinstance(m.get("createSurface"), dict)
+        and m["createSurface"].get("catalogId") == GE_COMPOSITE_CATALOG_ID
+        for m in messages
+    )
+    if is_composite:
+        _validate_ge_composite_messages(messages)
+        return
     validator = _schema_validator()
     for message in messages:
         validator.validate(message)
@@ -216,6 +302,36 @@ def _normalize_action(action: Any) -> Any:
     }
 
 
+def _sanitize_composite_props(props: dict[str, Any]) -> dict[str, Any]:
+    """Sanitize visible strings in GE Composite Catalog properties."""
+    for key in ("text", "label", "title", "description", "ariaLabel"):
+        if key in props:
+            props[key] = _ascii_text(_literal_value(props[key]))
+    if isinstance(props.get("rows"), list):
+        props["rows"] = [
+            {k: _ascii_text(str(v)) for k, v in row.items()}
+            if isinstance(row, dict)
+            else row
+            for row in props["rows"]
+        ]
+    if isinstance(props.get("steps"), list):
+        clean_steps = []
+        for step in props["steps"]:
+            if isinstance(step, dict):
+                s = dict(step)
+                if "title" in s:
+                    s["title"] = _ascii_text(str(s["title"]))
+                if "helpText" in s:
+                    s["helpText"] = _ascii_text(str(s["helpText"]))
+                clean_steps.append(s)
+            else:
+                clean_steps.append(step)
+        props["steps"] = clean_steps
+    if "action" in props:
+        props["action"] = _normalize_action(props["action"])
+    return props
+
+
 def normalize_a2ui_component(component: dict[str, Any]) -> dict[str, Any]:
     """Convert v0.8 or early flat component syntax to canonical A2UI v0.9."""
     component_id = component.get("id")
@@ -238,6 +354,11 @@ def normalize_a2ui_component(component: dict[str, Any]) -> dict[str, Any]:
         props["justify"] = props.pop("distribution")
     if "alignment" in props:
         props["align"] = props.pop("alignment")
+
+    if component_type in GE_COMPOSITE_COMPONENTS:
+        props = _sanitize_composite_props(props)
+        return {"id": component_id, "component": component_type, **props}
+
     if "usageHint" in props:
         props["variant"] = props.pop("usageHint")
     if "primary" in props:
@@ -405,6 +526,231 @@ def _v08_component(component: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _v08_components_for_composite(component: dict[str, Any]) -> list[dict[str, Any]]:
+    """Downgrade a GE Composite Catalog v0.9 component to valid A2UI v0.8 Basic components."""
+    cid = component["id"]
+    ctype = component["component"]
+
+    if ctype == "MaterialCard":
+        children = component.get("children", [])
+        if len(children) == 1:
+            return [{"id": cid, "component": {"Card": {"child": children[0]}}}]
+        col_id = f"{cid}__v08_col"
+        return [
+            {"id": cid, "component": {"Card": {"child": col_id}}},
+            {
+                "id": col_id,
+                "component": {
+                    "Column": {
+                        "children": {"explicitList": children},
+                        "alignment": component.get("align", "stretch"),
+                    }
+                },
+            },
+        ]
+
+    if ctype in ("MaterialColumn", "MaterialRow"):
+        basic_type = "Column" if ctype == "MaterialColumn" else "Row"
+        props: dict[str, Any] = {
+            "children": {"explicitList": component.get("children", [])},
+        }
+        if "justify" in component:
+            props["distribution"] = component["justify"]
+        if "align" in component:
+            props["alignment"] = component["align"]
+        return [{"id": cid, "component": {basic_type: props}}]
+
+    if ctype == "MaterialText":
+        hint = component.get("usageHint", "body")
+        if hint not in {"h1", "h2", "h3", "h4", "h5", "caption", "body"}:
+            hint = "h3" if "subtitle" in hint else "body"
+        return [
+            {
+                "id": cid,
+                "component": {
+                    "Text": {
+                        "text": _v08_dynamic_value(component.get("text", "")),
+                        "usageHint": hint,
+                    }
+                },
+            }
+        ]
+
+    if ctype == "MaterialDivider":
+        return [{"id": cid, "component": {"Divider": {"axis": "horizontal"}}}]
+
+    if ctype == "MaterialIcon":
+        v08_icon_map = {
+            "warning": "warning",
+            "notifications_active": "notifications",
+            "notifications": "notifications",
+            "check_circle": "check",
+            "trending_down": "info",
+            "mark_email_read": "mail",
+            "local_shipping": "send",
+            "build_circle": "settings",
+            "bar_chart": "info",
+        }
+        raw_icon = str(component.get("icon", "info"))
+        mapped_icon = v08_icon_map.get(raw_icon, "info")
+        return [
+            {
+                "id": cid,
+                "component": {
+                    "Icon": {"name": _v08_dynamic_value(mapped_icon)}
+                },
+            }
+        ]
+
+    if ctype == "MaterialBadge":
+        children = list(component.get("children", []))
+        badge_text = component.get("text", "")
+        if badge_text:
+            lbl_id = f"{cid}__v08_badge"
+            return [
+                {
+                    "id": cid,
+                    "component": {
+                        "Row": {"children": {"explicitList": [*children, lbl_id]}}
+                    },
+                },
+                {
+                    "id": lbl_id,
+                    "component": {
+                        "Text": {
+                            "text": _v08_dynamic_value(f"[{badge_text}]"),
+                            "usageHint": "caption",
+                        }
+                    },
+                },
+            ]
+        return [{"id": cid, "component": {"Row": {"children": {"explicitList": children}}}}]
+
+    if ctype == "MaterialProgressBar":
+        val = float(component.get("value", 0) or 0)
+        filled = max(0, min(10, round(val / 10)))
+        bar = f"[{'=' * filled}{'.' * (10 - filled)}] {val:.0f}%"
+        return [
+            {
+                "id": cid,
+                "component": {
+                    "Text": {"text": _v08_dynamic_value(bar), "usageHint": "caption"}
+                },
+            }
+        ]
+
+    if ctype == "MaterialButton":
+        lbl_id = f"{cid}__v08_lbl"
+        btn_props: dict[str, Any] = {
+            "child": lbl_id,
+            "primary": component.get("appearance") in ("filled", "elevated", "tonal"),
+        }
+        if "action" in component:
+            btn_props["action"] = _v08_action(component["action"])
+        return [
+            {"id": cid, "component": {"Button": btn_props}},
+            {
+                "id": lbl_id,
+                "component": {
+                    "Text": {
+                        "text": _v08_dynamic_value(component.get("label", "Action")),
+                        "usageHint": "body",
+                    }
+                },
+            },
+        ]
+
+    if ctype == "MaterialTable":
+        cols = component.get("columns", [])
+        rows = component.get("rows", [])
+        row_ids = []
+        extra: list[dict[str, Any]] = []
+        for idx, r in enumerate(rows):
+            rid = f"{cid}__r{idx}"
+            row_ids.append(rid)
+            line = " | ".join(
+                str(r.get(c.get("field", ""), "")) for c in cols if isinstance(r, dict)
+            )
+            extra.append(
+                {
+                    "id": rid,
+                    "component": {
+                        "Text": {"text": _v08_dynamic_value(line), "usageHint": "body"}
+                    },
+                }
+            )
+        return [
+            {"id": cid, "component": {"Column": {"children": {"explicitList": row_ids}}}},
+            *extra,
+        ]
+
+    if ctype == "Stepper":
+        steps = component.get("steps", [])
+        step_ids = []
+        extra_steps: list[dict[str, Any]] = []
+        for idx, s in enumerate(steps):
+            sid = f"{cid}__s{idx}"
+            step_ids.append(sid)
+            status = str(s.get("status", "pending")).upper()
+            title = str(s.get("title", ""))
+            help_text = str(s.get("helpText", ""))
+            txt = f"[{status}] {title}" + (f" - {help_text}" if help_text else "")
+            extra_steps.append(
+                {
+                    "id": sid,
+                    "component": {
+                        "Text": {"text": _v08_dynamic_value(txt), "usageHint": "body"}
+                    },
+                }
+            )
+        return [
+            {"id": cid, "component": {"Column": {"children": {"explicitList": step_ids}}}},
+            *extra_steps,
+        ]
+
+    if ctype == "MaterialExpansionPanel":
+        children = list(component.get("children", []))
+        title = component.get("title", "")
+        desc = component.get("description", "")
+        hdr_id = f"{cid}__v08_hdr"
+        return [
+            {
+                "id": cid,
+                "component": {
+                    "Column": {"children": {"explicitList": [hdr_id, *children]}}
+                },
+            },
+            {
+                "id": hdr_id,
+                "component": {
+                    "Text": {
+                        "text": _v08_dynamic_value(
+                            f"{title}: {desc}" if desc else title
+                        ),
+                        "usageHint": "h3",
+                    }
+                },
+            },
+        ]
+
+    if ctype == "VegaChart":
+        spec = component.get("spec", {})
+        title = spec.get("title", "Telemetry Chart") if isinstance(spec, dict) else "Chart"
+        return [
+            {
+                "id": cid,
+                "component": {
+                    "Text": {
+                        "text": _v08_dynamic_value(f"{title} (VegaChart)"),
+                        "usageHint": "caption",
+                    }
+                },
+            }
+        ]
+
+    return [_v08_component(component)]
+
+
 def convert_v09_messages_to_v08(
     messages: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
@@ -437,14 +783,17 @@ def convert_v09_messages_to_v08(
                 }
             )
         elif isinstance((update := message.get("updateComponents")), dict):
+            v08_components: list[dict[str, Any]] = []
+            for component in update.get("components", []):
+                if component.get("component") in GE_COMPOSITE_COMPONENTS:
+                    v08_components.extend(_v08_components_for_composite(component))
+                else:
+                    v08_components.append(_v08_component(component))
             converted.append(
                 {
                     "surfaceUpdate": {
                         "surfaceId": update["surfaceId"],
-                        "components": [
-                            _v08_component(component)
-                            for component in update.get("components", [])
-                        ],
+                        "components": v08_components,
                     }
                 }
             )

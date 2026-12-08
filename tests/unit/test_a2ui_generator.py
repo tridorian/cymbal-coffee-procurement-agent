@@ -53,8 +53,16 @@ def _text_values(messages):
         for component in update.get("components", []):
             definition = component["component"]
             if isinstance(definition, str):
-                if definition == "Text":
+                if definition in ("Text", "MaterialText"):
                     values.append(component["text"])
+                elif definition == "MaterialButton" and "label" in component:
+                    values.append(component["label"])
+                elif definition == "MaterialTable":
+                    for row in component.get("rows", []):
+                        values.extend(str(v) for v in row.values())
+                elif definition == "Stepper":
+                    for step in component.get("steps", []):
+                        values.append(step.get("title", ""))
             elif "Text" in definition:
                 values.append(definition["Text"]["text"]["literalString"])
     return values

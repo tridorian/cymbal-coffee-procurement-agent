@@ -15,8 +15,8 @@ Multi-demo **Gemini Enterprise** showcase for **Cymbal Coffee Roasters** (a synt
 ## Demo Catalog
 
 ### Demo 1 (Existing): Procurement & Inventory Automation — A2A / A2UI Agent
-- **When to use this demo:** Show retail/operations audiences real-time IoT bean & milk telemetry, stockout velocity forecasting, automated PO approval, and rich A2UI visual cards inside Gemini Enterprise.
-- **Launch in Gemini Enterprise:** [Open Procurement Agent (`12250896375263118891`)](https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229/r/agent/12250896375263118891) · [Cloud Run Control Panel](https://cymbal-coffee-procurement-dashboard-536372737225.us-central1.run.app/dashboard) *(IAP-protected)*
+- **When to use this demo:** Show retail/operations audiences real-time IoT bean & milk telemetry, stockout velocity forecasting, automated PO approval, and rich **A2UI v0.9 Material + VegaChart** cards (`MaterialCard`, `MaterialProgressBar`, `MaterialTable`, `Stepper`, `VegaChart`) directly inside Gemini Enterprise Chat.
+- **Launch in Gemini Enterprise:** [Open Procurement Agent (`12250896375263118891`)](https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229/r/agent/12250896375263118891) · [Backend Simulator & Demo Launcher](https://cymbal-coffee-procurement-dashboard-536372737225.us-central1.run.app/dashboard) *(IAP-protected)*
 - **Full Walkthrough:** [DEMO_SCRIPT.md](DEMO_SCRIPT.md)
 - **Run it yourself (3 steps):**
   1. Open the [Cloud Run Control Panel](https://cymbal-coffee-procurement-dashboard-536372737225.us-central1.run.app/dashboard) and click **Wake Up Demo (60m)** -> **Trigger Critical Bean Stock (12% SF)**.
@@ -24,7 +24,7 @@ Multi-demo **Gemini Enterprise** showcase for **Cymbal Coffee Roasters** (a synt
   3. Switch back to the Control Panel to show `PO-CYMBAL-1001` generated live.
 
 ### Demo 2 (New): Compliance & Packaging Workbench — SEP-1865 MCP App
-- **When to use this demo:** Show quality, legal, and compliance teams how unstructured Word SOPs (`.docx`) become a governed Clause DB with an on-rails SME review queue, live inline `.docx` redlines, cross-document partner impact flags, regulatory change scans, audit trails, and live `.docx` export inside Gemini Enterprise — plus 4 general Cymbal Coffee Operations MCP tools (`list_cymbal_stores`, `get_store_inventory_status`, `lookup_supplier_catalog`, `submit_store_purchase_order`; 14 tools total).
+- **When to use this demo:** Show quality, legal, and compliance teams how unstructured Word SOPs (`.docx`) become a governed Clause DB with **focused single-task inline chat cards** (clause redlines, review queue, rule impacts, store telemetry, PO confirmation) that expand on demand into the full 4-tab Workbench with live `.docx` export inside Gemini Enterprise — plus 4 general Cymbal Coffee Operations MCP tools (`list_cymbal_stores`, `get_store_inventory_status`, `lookup_supplier_catalog`, `submit_store_purchase_order`; 14 tools total).
 - **Launch in Gemini Enterprise:** [Open Cymbal Coffee App Home](https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229?hl=en_US) *(select **Cymbal Compliance & Packaging Workbench**)* · [GE Console](https://console.cloud.google.com/gemini-enterprise/locations/global/engines/cymbal-coffee-ge_1795523894616/agentic/agents?project=gemini-ent-playground)
 - **Full Walkthrough:** [docs/COMPLIANCE_DEMO_SCRIPT.md](docs/COMPLIANCE_DEMO_SCRIPT.md)
 - **Run it yourself (3 steps):**
