@@ -43,14 +43,15 @@ def _progress_bar_url(percent: float, status: str) -> str:
 
 
 def _progress_image(component_id: str, percent: float, status: str) -> dict:
-    """Build an A2UI Image component for an SVG progress bar."""
+    """Build an ASCII A2UI Text progress bar component (avoids broken Image URLs in GE)."""
+    filled = max(0, min(10, round(percent / 10)))
+    bar = "[" + ("=" * filled) + ("." * (10 - filled)) + "]"
     return {
         "id": component_id,
         "component": {
-            "Image": {
-                "url": {"literalString": _progress_bar_url(percent, status)},
-                "altText": {"literalString": f"{percent}% {status.title()}"},
-                "fit": "contain",
+            "Text": {
+                "text": {"literalString": bar},
+                "usageHint": "caption",
             }
         },
     }

@@ -42,6 +42,16 @@ import {
 } from "./store.js";
 
 export const WORKBENCH_RESOURCE_URI = "ui://cymbal-compliance/workbench.html";
+export const SKILL_RESOURCE_URI = "skill://cymbal-compliance/sop-review-playbook";
+
+const SOP_REVIEW_PLAYBOOK_MARKDOWN = `# Cymbal Coffee SOP Review Playbook
+
+1. **Prioritize Cross-Doc Conflicts First**: Resolve terminology or numerical mismatches between linked SOPs before cosmetic edits.
+2. **Replace Subjective Language with Testable Limits**: Convert phrases like "clearly legible", "humid room", or "no noticeable sharp edges" into measurable acceptance criteria paired with a test method (e.g., ASTM, ISO, CTM).
+3. **Verify External Source Citations**: Never approve a requirement with a missing or \`??\` citation; cite the governing FDA, EU, UK, Canada, or ANSI/ISTA standard.
+4. **Cascade Linked Partner Clauses**: Whenever editing a clause with partner SOP links, review and update linked documents together so revisions stay synchronized.
+5. **Recompile Controlled .docx**: Export the updated Word document after approval to generate a traceable Revision Certificate.
+`;
 
 const READ_ONLY_ANNOTATIONS = {
   readOnlyHint: true,
@@ -119,12 +129,16 @@ function formatPlainTextFallback(payload: ToolPayload): string {
   const lines: string[] = [payload.summary];
 
   if (payload.queue_items && payload.queue_items.length > 0) {
-    lines.push("", "Prioritized Review Queue:");
-    for (const item of payload.queue_items.slice(0, 8)) {
+    lines.push("", "Top Priority Flags:");
+    for (const item of payload.queue_items.slice(0, 3)) {
       lines.push(
-        `- [${item.flag_type.toUpperCase()}] ${item.clause_id} (${item.sop_id} Sec ${item.section_number} - ${item.section_title}): ${item.flag_reason || "Clean"}`,
+        `- [${item.flag_type.toUpperCase()}] ${item.clause_id} (${item.sop_id} §${item.section_number} - ${item.section_title}): ${item.flag_reason || "Clean"}`,
       );
     }
+    lines.push(
+      "",
+      "Interactive Compliance Workbench rendered below — use it to filter the queue, inspect clauses one-by-one, stage redlines, and export updated .docx files.",
+    );
   }
 
   if (payload.active_sop && payload.active_clauses && !payload.docx_export) {
@@ -678,6 +692,46 @@ export function createComplianceMcpServer(
         ],
       };
     },
+  );
+
+  // Expose SOP Review Playbook over MCP Resource & Prompt for skill-capable clients
+  server.registerResource(
+    "Cymbal SOP Review Playbook",
+    SKILL_RESOURCE_URI,
+    {
+      description:
+        "Procedural SKILL.md playbook for prioritizing flagged SOP clauses, resolving cross-doc conflicts, and exporting controlled .docx revisions.",
+      mimeType: "text/markdown",
+    },
+    async (): Promise<ReadResourceResult> => ({
+      contents: [
+        {
+          uri: SKILL_RESOURCE_URI,
+          mimeType: "text/markdown",
+          text: SOP_REVIEW_PLAYBOOK_MARKDOWN,
+        },
+      ],
+    }),
+  );
+
+  server.registerPrompt(
+    "sop_review_playbook",
+    {
+      title: "SOP Review Playbook",
+      description:
+        "Load the Cymbal Coffee SOP review checklist and redline guidelines into the assistant context.",
+    },
+    async () => ({
+      messages: [
+        {
+          role: "user",
+          content: {
+            type: "text",
+            text: SOP_REVIEW_PLAYBOOK_MARKDOWN,
+          },
+        },
+      ],
+    }),
   );
 
   return server;

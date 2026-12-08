@@ -168,97 +168,88 @@ export function RegulatoryImpactView({
         })}
       </div>
 
-      {/* Custom Pasted Policy Input */}
-      <div className="custom-policy-box">
-        <div
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "8px",
-          }}
-        >
-          <div>
-            <h3 style={{ margin: 0, fontSize: "14px", fontWeight: 700 }}>
-              Analyze a New Regulatory Notice, Retailer Protocol, or Internal Policy
-            </h3>
-            <div style={{ fontSize: "12px", color: "var(--wb-text-muted)" }}>
-              Paste policy text below to identify affected Cymbal SOPs and draft redlines.
-            </div>
-          </div>
-          <select
-            className="register-select"
-            aria-label="Policy change channel"
-            value={policyChannel}
-            onChange={(e) => setPolicyChannel(e.target.value as ChangeChannel)}
-          >
-            <option value="regulation">External Regulation</option>
-            <option value="retailer_protocol">Retailer Protocol</option>
-            <option value="internal_policy">Internal Policy</option>
-          </select>
-        </div>
-
-        <input
-          type="text"
-          className="field-input"
-          placeholder="Policy or notice title (e.g., California SB-54 Compostable Pod Labeling Update)"
-          value={policyTitle}
-          onChange={(e) => setPolicyTitle(e.target.value)}
-        />
-
-        <textarea
-          className="field-textarea"
-          rows={3}
-          placeholder="Paste requirement text (e.g., 'All RTD cold-brew aluminum cans sold in EU+ must include bilingual allergen font height >= 1.5 mm and validated pull-tab smooth edge force <= 12 N...')"
-          value={policyText}
-          onChange={(e) => setPolicyText(e.target.value)}
-        />
-
-        <div style={{ display: "flex", justifyContent: "flex-end" }}>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            disabled={busyAction !== null || !policyText.trim()}
-            onClick={handleAnalyzeCustom}
-          >
-            {busyAction === "impact-custom"
-              ? "Analyzing Policy Impact..."
-              : "Scan Policy Impact"}
-          </button>
-        </div>
-      </div>
-
-      {/* Impact Results & Side-by-Side Redline Diffs */}
-      {displayedHeader && (
-        <div className="impact-results">
+      {/* Custom Pasted Policy Input (Collapsed by default) */}
+      <details className="custom-rule-panel">
+        <summary>Simulate a Custom Policy or Retailer Rule</summary>
+        <div className="custom-rule-body">
           <div
-            className="kpi-card is-tinted"
             style={{
-              flexDirection: "row",
+              display: "flex",
               flexWrap: "wrap",
               alignItems: "center",
               justifyContent: "space-between",
-              gap: "10px",
+              gap: "8px",
             }}
           >
-            <div>
-              <div className="kpi-label">Active Regulatory Impact Assessment</div>
-              <div style={{ fontSize: "15px", fontWeight: 800, marginTop: "2px" }}>
-                {displayedHeader.label}
-              </div>
-              <div style={{ fontSize: "12.5px", color: "var(--wb-text-secondary)", marginTop: "2px" }}>
-                {displayedHeader.summary}
-              </div>
+            <div style={{ fontSize: "12.5px", color: "var(--wb-text-muted)" }}>
+              Paste requirement text below to identify affected Cymbal SOPs and draft redlines.
             </div>
-            <div className="queue-tags">
-              <span className="badge badge-reg_impact">
-                {impactedSopCount} Impacted {impactedSopCount === 1 ? "SOP" : "SOPs"}
-              </span>
-              <span className="badge badge-neutral">
-                {displayedImpacts.length} Proposed{" "}
-                {displayedImpacts.length === 1 ? "Redline" : "Redlines"}
-              </span>
+            <select
+              className="register-select"
+              aria-label="Policy change channel"
+              value={policyChannel}
+              onChange={(e) => setPolicyChannel(e.target.value as ChangeChannel)}
+            >
+              <option value="regulation">External Regulation</option>
+              <option value="retailer_protocol">Retailer Protocol</option>
+              <option value="internal_policy">Internal Policy</option>
+            </select>
+          </div>
+
+          <input
+            type="text"
+            className="field-input"
+            placeholder="Policy or notice title (e.g., California SB-54 Compostable Pod Labeling Update)"
+            value={policyTitle}
+            onChange={(e) => setPolicyTitle(e.target.value)}
+          />
+
+          <textarea
+            className="field-textarea"
+            rows={3}
+            placeholder="Paste requirement text (e.g., 'All RTD cold-brew aluminum cans sold in EU+ must include bilingual allergen font height >= 1.5 mm and validated pull-tab smooth edge force <= 12 N...')"
+            value={policyText}
+            onChange={(e) => setPolicyText(e.target.value)}
+          />
+
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={busyAction !== null || !policyText.trim()}
+              onClick={handleAnalyzeCustom}
+            >
+              {busyAction === "impact-custom"
+                ? "Analyzing Policy Impact..."
+                : "Scan Policy Impact"}
+            </button>
+          </div>
+        </div>
+      </details>
+
+      {/* Impact Results & Side-by-Side Redline Diffs */}
+      {displayedHeader && (
+        <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+          <div className="impact-summary-card">
+            <div className="impact-header-row">
+              <div>
+                <div className="sop-meta-label">Active Regulatory Impact Assessment</div>
+                <div style={{ fontSize: "15px", fontWeight: 700, marginTop: "2px" }}>
+                  {displayedHeader.label}
+                </div>
+                <div style={{ fontSize: "12.5px", color: "var(--wb-text-secondary)", marginTop: "2px" }}>
+                  {displayedHeader.summary}
+                </div>
+              </div>
+              <div className="queue-tags">
+                <span className="badge badge-reg_impact">
+                  {impactedSopCount} Impacted {impactedSopCount === 1 ? "SOP" : "SOPs"}
+                </span>
+                <span className="badge badge-neutral">
+                  {displayedImpacts.length} Proposed{" "}
+                  {displayedImpacts.length === 1 ? "Redline" : "Redlines"}
+                </span>
+              </div>
             </div>
           </div>
 
