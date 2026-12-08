@@ -1,6 +1,8 @@
 # Cymbal Coffee — Intelligent Procurement & Inventory Automation
 ## 🎥 Live Gemini Enterprise Demo & Presentation Script
 
+> **Demo 1 (Existing):** This script covers the existing **Cymbal Coffee Procurement & Inventory Automation** A2A/A2UI demo (preserved intact). Looking for **Demo 2 (New): Compliance & Packaging Workbench (MCP App)**? See [docs/COMPLIANCE_DEMO_SCRIPT.md](docs/COMPLIANCE_DEMO_SCRIPT.md).
+
 ---
 
 ## 🔗 Quick Access Demo Links & Resources
@@ -129,3 +131,12 @@ Open **[Gemini Enterprise Live Chat (`12250896375263118891`)](https://vertexaise
 1. **Zero Rush-Hour Stockouts**: Continuous IoT telemetry and consumption velocity forecasting ensure beans and milk are reordered *before* depletion.
 2. **25% Reduction in Inventory Holding Costs**: Reorders are calculated dynamically based on real-time consumption velocity.
 3. **10+ Hours/Week Saved per Store Manager**: Managers monitor and approve inventory replenishment straight from Gemini Enterprise without context switching.
+
+---
+
+## 🛠️ Workflow Builder `401 Unauthorized` Troubleshooting
+
+If **Gemini Enterprise Workflow Builder** returns `401 Unauthorized` when invoking the Demo 1 A2A endpoint (`https://cymbal-coffee-procurement-dashboard-536372737225.us-central1.run.app/a2a/app`):
+
+1. **Verify Discovery Engine Service-Agent IAM:** Confirm `service-536372737225@gcp-sa-discoveryengine.iam.gserviceaccount.com` holds `roles/run.invoker` on `cymbal-coffee-procurement-dashboard` (and `roles/iap.httpsResourceAccessor` on the Cloud Run IAP resource when `IAP_ENABLED=true`). `.github/workflows/deploy.yml` applies these bindings automatically on deployment.
+2. **Direct IAP Fallback for Unattended / Scheduled Runs:** Cloud Run direct IAP can still intercept unattended or scheduled Workflow Builder A2A requests even when `roles/run.invoker` is bound. If a scheduled flow hits `401`, disable direct IAP on the Cloud Run service while keeping `--no-allow-unauthenticated` + `roles/run.invoker` for `service-536372737225@gcp-sa-discoveryengine.iam.gserviceaccount.com` so the endpoint stays private and Workflow Builder authenticates cleanly.

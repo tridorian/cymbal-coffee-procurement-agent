@@ -1,5 +1,6 @@
 """Deployment, workflow, Dockerfile, and dashboard contract regression tests."""
 
+import re
 from pathlib import Path
 
 import yaml
@@ -55,3 +56,77 @@ def test_no_stale_legacy_project_ids():
         content = path.read_text(encoding="utf-8")
         assert "hackathon-y26" not in content, f"Stale hackathon-y26 in {path.name}"
         assert "922201496337" not in content, f"Stale 922201496337 in {path.name}"
+
+
+def test_deploy_compliance_mcp_workflow_contract():
+    """deploy-compliance-mcp.yml must enforce WIF, IAM, keep-warm Cloud Run, and SHA pinning."""
+    workflow_path = REPO_ROOT / ".github" / "workflows" / "deploy-compliance-mcp.yml"
+    raw = workflow_path.read_text(encoding="utf-8")
+    parsed = yaml.safe_load(raw)
+
+    assert parsed["permissions"] == {"contents": "read"}
+    assert "deploy" in parsed["jobs"]
+    deploy_job = parsed["jobs"]["deploy"]
+    assert deploy_job["runs-on"] == "ubuntu-24.04"
+    assert deploy_job["permissions"]["contents"] == "read"
+    assert deploy_job["permissions"]["id-token"] == "write"
+
+    assert "GCP_WORKLOAD_IDENTITY_PROVIDER" in raw
+    assert "google-github-actions/auth@" in raw
+    assert "cymbal-compliance-mcp" in raw
+    assert "--no-allow-unauthenticated" in raw
+    assert "--allow-unauthenticated" not in raw
+    assert "--no-iap" in raw
+    assert "--no-cpu-throttling" in raw
+    assert "--min-instances 1" in raw
+    assert "gcp-sa-discoveryengine.iam.gserviceaccount.com" in raw
+    assert "roles/run.invoker" in raw
+    assert "hackathon-y26" not in raw
+    assert "922201496337" not in raw
+
+    uses_refs = re.findall(r"^\s*uses:\s*([^\s#]+)", raw, flags=re.MULTILINE)
+    assert uses_refs, "deploy-compliance-mcp.yml must declare pinned action steps"
+    for ref in uses_refs:
+        assert re.search(r"@[0-9a-f]{40}$", ref), f"Action not pinned to 40-char SHA: {ref}"
+
+
+def test_compliance_mcp_dockerfile_contract():
+    """mcp_compliance_app/Dockerfile must expose port 8080 and run as a non-root USER."""
+    dockerfile = (REPO_ROOT / "mcp_compliance_app" / "Dockerfile").read_text(
+        encoding="utf-8"
+    )
+    assert re.search(r"^\s*EXPOSE\s+8080\b", dockerfile, flags=re.MULTILINE), (
+        "mcp_compliance_app/Dockerfile must EXPOSE 8080"
+    )
+    user_lines = re.findall(r"^\s*USER\s+(\S+)", dockerfile, flags=re.MULTILINE)
+    assert user_lines, "mcp_compliance_app/Dockerfile must declare a non-root USER"
+    assert user_lines[-1].lower() not in {"root", "0", "0:0"}, (
+        f"mcp_compliance_app/Dockerfile final USER must be non-root, got: {user_lines[-1]}"
+    )
+
+
+def test_pr_checks_includes_compliance_mcp_job():
+    """pr-checks.yml must keep Python jobs and add compliance-mcp-checks on ubuntu-24.04."""
+    pr_checks_path = REPO_ROOT / ".github" / "workflows" / "pr-checks.yml"
+    raw = pr_checks_path.read_text(encoding="utf-8")
+    parsed = yaml.safe_load(raw)
+
+    assert "test" in parsed["jobs"]
+    assert "container-smoke" in parsed["jobs"]
+    assert "compliance-mcp-checks" in parsed["jobs"]
+    job = parsed["jobs"]["compliance-mcp-checks"]
+    assert job["runs-on"] == "ubuntu-24.04"
+    assert job["permissions"] == {"contents": "read"}
+    assert "hackathon-y26" not in raw
+    assert "922201496337" not in raw
+
+
+def test_deploy_workflow_grants_discovery_engine_access():
+    """deploy.yml must grant Discovery Engine service agent Cloud Run invoker and IAP access."""
+    raw = (REPO_ROOT / ".github" / "workflows" / "deploy.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "gcp-sa-discoveryengine.iam.gserviceaccount.com" in raw
+    assert "roles/run.invoker" in raw
+    assert "roles/iap.httpsResourceAccessor" in raw
+    assert "--resource-type=cloud-run" in raw

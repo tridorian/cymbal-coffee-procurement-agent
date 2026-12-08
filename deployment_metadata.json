@@ -4,11 +4,23 @@
   "cloud_run_service": "cymbal-coffee-procurement-dashboard",
   "cloud_run_region": "us-central1",
   "cloud_run_url": "https://cymbal-coffee-procurement-dashboard-536372737225.us-central1.run.app",
+  "compliance_mcp_service": "cymbal-compliance-mcp",
+  "compliance_mcp_region": "us-central1",
   "gemini_enterprise_engine_id": "cymbal-coffee-ge_1795523894616",
   "gemini_enterprise_agent_id": "12250896375263118891",
   "deployment_target": "cloud_run",
   "is_a2a": true,
   "has_a2ui": true,
+  "has_mcp_app": true,
   "agent_directory": "app",
-  "deployment_timestamp": "2026-11-24T13:08:00+00:00"
+  "mcp_app_directory": "mcp_compliance_app",
+  "deployment_timestamp": "2026-12-08T00:00:00+00:00",
+  "compliance_mcp_app": {
+    "service": "cymbal-compliance-mcp",
+    "region": "us-central1",
+    "transport": "streamable-http",
+    "mcp_path": "/mcp",
+    "ge_connector_type": "custom_mcp_server",
+    "directory": "mcp_compliance_app"
+  }
 }

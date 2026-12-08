@@ -105,6 +105,33 @@ jobs:
           echo "Deployed Cloud Run service URL: ${RESOLVED_APP_URL}"
           echo "Deployed image: ${DEPLOYED_IMAGE} (IAP=${IAP_ENABLED:-false})"
 
+      - name: Grant Discovery Engine service agent Cloud Run and IAP access
+        shell: bash
+        run: |
+          set -euo pipefail
+          DE_SA="serviceAccount:service-${PROJECT_NUMBER}@gcp-sa-discoveryengine.iam.gserviceaccount.com"
+          gcloud run services add-iam-policy-binding "${SERVICE}" \
+            --region "${REGION}" \
+            --project "${PROJECT_ID}" \
+            --member="${DE_SA}" \
+            --role="roles/run.invoker" \
+            --quiet
+
+          if [ "${IAP_ENABLED}" = "true" ]; then
+            echo "Direct Cloud Run IAP is enabled on ${SERVICE}; granting roles/iap.httpsResourceAccessor to ${DE_SA}..."
+            if ! gcloud iap web add-iam-policy-binding \
+              --resource-type=cloud-run \
+              --region="${REGION}" \
+              --service="${SERVICE}" \
+              --project="${PROJECT_ID}" \
+              --member="${DE_SA}" \
+              --role="roles/iap.httpsResourceAccessor" \
+              --quiet; then
+              echo "::warning::Could not bind roles/iap.httpsResourceAccessor automatically (deployer SA may require roles/iap.admin)."
+            fi
+            echo "NOTE: Direct Cloud Run IAP can still reject unattended/scheduled Gemini Enterprise Workflow Builder A2A calls with 401 Unauthorized. If scheduled Workflow Builder A2A calls hit 401, disable direct IAP (--no-iap) while keeping --no-allow-unauthenticated."
+          fi
+
       - name: Verify Cloud Run health and extract live agent card
         shell: bash
         run: |

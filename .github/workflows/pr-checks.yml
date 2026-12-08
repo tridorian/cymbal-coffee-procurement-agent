@@ -141,3 +141,78 @@ jobs:
 
           # Verify A2A agent card is served
           curl -sf http://127.0.0.1:8080/a2a/app/.well-known/agent-card.json | jq -e '.name != null'
+
+  compliance-mcp-checks:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: mcp_compliance_app/package-lock.json
+
+      - name: Install, build, and test Compliance MCP App
+        working-directory: mcp_compliance_app
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          npm test
+
+      - name: Verify single-file workbench bundle has zero external script/link URLs
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUNDLE="mcp_compliance_app/dist/workbench.html"
+          test -s "${BUNDLE}"
+          if grep -Eiq '<script[^>]+src=["'\'']https?://|<link[^>]+href=["'\'']https?://|fonts\.googleapis\.com|cdn\.jsdelivr\.net|unpkg\.com' "${BUNDLE}"; then
+            echo "::error::${BUNDLE} contains external script, link, or CDN URLs."
+            exit 1
+          fi
+          echo "Verified ${BUNDLE} is self-contained with zero external script/link URLs."
+
+      - name: Build Compliance MCP Docker image
+        run: docker build -t cymbal-compliance-mcp-smoke:test ./mcp_compliance_app
+
+      - name: Run Compliance MCP container smoke test (/health and POST /mcp tools/list)
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name compliance-mcp-smoke \
+            --memory=1g \
+            -p 8080:8080 \
+            -e PORT=8080 \
+            -e DEMO_ALLOW_NO_OAUTH=true \
+            -e GCP_PROJECT_ID=gemini-ent-playground \
+            cymbal-compliance-mcp-smoke:test
+          trap 'docker logs compliance-mcp-smoke || true; docker rm -f compliance-mcp-smoke || true' EXIT
+
+          for _ in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8080/health >/dev/null 2>&1; then
+              break
+            fi
+            sleep 2
+          done
+
+          curl -sf http://127.0.0.1:8080/health | jq -e '.status == "healthy"'
+
+          MCP_RAW="$(curl -sf -X POST \
+            -H "Content-Type: application/json" \
+            -H "Accept: application/json, text/event-stream" \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
+            http://127.0.0.1:8080/mcp)"
+          if echo "${MCP_RAW}" | grep -q '^data: '; then
+            MCP_JSON="$(echo "${MCP_RAW}" | sed -n 's/^data: //p' | tail -n 1)"
+          else
+            MCP_JSON="${MCP_RAW}"
+          fi
+          echo "${MCP_JSON}" | jq -e '(.result.tools | length) > 0'

@@ -1,6 +1,9 @@
 # Development & Deployment Flow Guide
 
-This document defines the standardized development, testing, pull request (PR), and automated deployment workflow for the Cymbal Coffee Procurement Agent.
+This document defines the standardized development, testing, pull request (PR), and automated deployment workflow for both Gemini Enterprise experiences in `tridorian/cymbal-coffee-procurement-agent`:
+
+1. **Demo 1 (Existing) — Procurement & Inventory Agent (`app/`)** — Python ADK/A2A/A2UI Cloud Run service (`cymbal-coffee-procurement-dashboard`), preserved intact.
+2. **Demo 2 (New) — Compliance & Packaging Workbench (`mcp_compliance_app/`)** — TypeScript/React SEP-1865 MCP App Cloud Run service (`cymbal-compliance-mcp`), added alongside Demo 1.
 
 ---
 
@@ -8,76 +11,75 @@ This document defines the standardized development, testing, pull request (PR), 
 
 ```mermaid
 graph TD
-    A["Developer Workstation"] -->|1. Feature Branch| B["git checkout -b feat/feature-name"]
-    B -->|2. Local Test| C["agents-cli playground / local_tester/server.py"]
-    C -->|3. Unit & Integration Tests| D["uv run pytest --cov=app --cov-fail-under=80"]
-    D -->|4. Push Branch & Create PR| E["GitHub Pull Request (target: main)"]
-    E -->|5. Automated CI Quality Gate| F[".github/workflows/pr-checks.yml"]
-    F -->|Ruff Lint + Pytest >=80%| G["PR Approved & Merged to main"]
-    G -->|6. Automated Deployment| H[".github/workflows/deploy.yml"]
-    H -->|Build & Ship Container| I["Google Cloud Run"]
-    H -->|7. Auto-Publish A2A Agent Card| J["Gemini Enterprise Registry"]
+    A["Developer Workstation"] -->|1. Feature Branch| B["git checkout -b feat/topic"]
+    B -->|2. Local Verify| C["Python pytest+ruff / Node npm test+build"]
+    C -->|3. Draft PR to main| D[".github/workflows/pr-checks.yml"]
+    D -->|gitleaks + actionlint + unit tests + Docker smoke| E["PR Approved & Merged to main"]
+    E -->|app/ changes| F[".github/workflows/deploy.yml"]
+    E -->|mcp_compliance_app/ changes| G[".github/workflows/deploy-compliance-mcp.yml"]
+    F -->|WIF Cloud Run + Discovery Engine REST API| H["cymbal-coffee-procurement-dashboard + GE A2A Agent"]
+    G -->|WIF Cloud Run + Discovery Engine Invoker IAM| I["cymbal-compliance-mcp + GE Custom MCP Data Store"]
 ```
 
 ---
 
 ## Phase 1: Local Development & Verification
 
-Before opening a Pull Request, all work MUST be developed and tested locally.
+### 1.1 Branch Naming
+- Feature branches: `feat/<short-description>`
+- Bugfix branches: `fix/<short-description>`
+- Docs/governance: `docs/<short-description>`
 
-### 1.1 Branch Naming Convention
-- Feature branches: `feat/short-description` (e.g. `feat/ci-cd-flow-and-adr-alignment`)
-- Bugfix branches: `fix/short-description` (e.g. `fix/a2ui-button-context`)
-
-### 1.2 Interactive Local Verification Options
-
-#### Option A: ADK Terminal & Web Playground
-Interactive prompt testing and real-time tool execution trace inspection:
+### 1.2 Compliance MCP App (`mcp_compliance_app/`)
 ```bash
-agents-cli playground
+cd mcp_compliance_app
+npm ci
+npm run build        # Typecheck + single-file UI bundle + server compile
+npm test             # Vitest protocol, redline, partner cascade, audit & .docx tests
+npm run dev          # Live watch server on http://localhost:8080/mcp
 ```
 
-#### Option B: A2UI Visual Renderer Canvas
-Web application canvas testing A2UI component cards, forms, and SVG telemetry charts:
+### 1.3 Procurement Agent (`app/`)
 ```bash
-uv run python local_tester/server.py
-```
-*(Open `http://localhost:8001/` in your browser)*
-
-### 1.3 Local Pre-Flight Check
-Run linting and unit test coverage checks before pushing:
-```bash
+uv sync --all-groups
 uv run ruff check --fix .
-uv run pytest --cov=app --cov-fail-under=80
+uv run pytest tests/unit/ --cov=app --cov-fail-under=80
+uv run python local_tester/server.py   # A2UI visual harness at http://localhost:8001
 ```
 
 ---
 
 ## Phase 2: Pull Request Quality Gate (`pr-checks.yml`)
 
-1. Push your feature branch to `origin`:
-   ```bash
-   git push origin feat/your-feature-name
-   ```
-2. Open a Pull Request targeting `main`.
-3. GitHub Actions automatically executes `.github/workflows/pr-checks.yml`:
-   - **Ruff Linting**: Validates code style and imports (`uv run ruff check .`).
-   - **GCP Authentication**: Validates credentials via `google-github-actions/auth`.
-   - **Test Suite**: Runs **47+ unit and integration tests** and enforces **>= 80% coverage**.
+Open a **Draft PR** (`gh pr create --draft`) targeting `main`. `.github/workflows/pr-checks.yml` automatically executes:
+
+1. **Security & Workflow Lint:** Checksum-verified `gitleaks` secret scan + `actionlint` validation.
+2. **Python Quality Gate (`test`):** `ruff check .` + `pytest tests/unit/ --cov=app --cov-fail-under=80` (including `test_repo_hygiene.py` and `test_deployment_contract.py`).
+3. **Procurement Container Smoke (`container-smoke`):** Builds root `Dockerfile`, verifies `/health`, `/`, `/dashboard`, idle mode, and `/.well-known/agent-card.json`.
+4. **Compliance MCP App Quality & Container Smoke (`compliance-mcp-checks`):** Runs `npm ci`, `npm run build`, `npm test`, builds `mcp_compliance_app/Dockerfile`, and probes `/health` and StreamableHTTP `POST /mcp` (`initialize` + `tools/list`).
 
 ---
 
-## Phase 3: Automated Deployment & Registry Sync (`deploy.yml`)
+## Phase 3: Automated WIF Deployment (`gemini-ent-playground`)
 
-Once the Pull Request is reviewed and merged into `main`, GitHub Actions automatically executes `.github/workflows/deploy.yml`:
+Both deployment workflows authenticate via keyless **Workload Identity Federation (WIF)** using repository variables (`GCP_PROJECT_ID=gemini-ent-playground`, `GCP_PROJECT_NUMBER=536372737225`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`):
 
-1. **Build & Deploy Container**: Ships the containerized A2A FastAPI app (`app/fast_api_app.py`) to Google Cloud Run (`cymbal-coffee-procurement-dashboard`).
-2. **Synchronize Gemini Enterprise**: Automatically invokes `agents-cli publish gemini-enterprise` to refresh the A2A agent card (`/a2a/app/.well-known/agent-card.json`) in Gemini Enterprise.
-3. **Enforce ALL_USERS Sharing Scope**: Enforces `"sharingConfig": { "scope": "ALL_USERS" }` via Discovery Engine API so the agent immediately appears in end-user sidebars and agent pickers without requiring manual admin intervention.
+### A. Procurement Agent (`.github/workflows/deploy.yml`)
+1. Deploys `cymbal-coffee-procurement-dashboard` (`--no-allow-unauthenticated`, `--min-instances 0`, `--memory 2Gi`) to `us-central1`.
+2. Verifies Cloud Run Ready condition, probes `/health` (IAP-aware), and extracts the live A2A agent card.
+3. Registers/updates the A2A agent in Gemini Enterprise (`cymbal-coffee-ge_1795523894616`) via the Discovery Engine `v1alpha` REST API and enforces `"sharingConfig": { "scope": "ALL_USERS" }`.
+
+### B. Compliance MCP App (`.github/workflows/deploy-compliance-mcp.yml`)
+1. Runs `npm ci && npm run build && npm test`.
+2. Deploys `cymbal-compliance-mcp` (`--no-allow-unauthenticated --no-cpu-throttling --min-instances=1 --max-instances=3 --memory=1Gi`) to `us-central1`.
+3. Grants `roles/run.invoker` to `service-536372737225@gcp-sa-discoveryengine.iam.gserviceaccount.com` (Layer 1 IAM).
+4. Verifies authenticated `GET /health` and StreamableHTTP `POST /mcp` (`tools/list`).
+5. Also supports `workflow_dispatch` so feature-branch demo deployments can be tested prior to merging a Draft PR.
 
 ---
 
-## Related ADR Documents
+## Related Architecture Decision Records
 - [ADR-001: A2UI Schema Compatibility & Renderer Design](adr/ADR-001-A2UI-Schema-Compatibility-and-Renderer-Design.md)
 - [ADR-002: Cloud Run Health Probing & Custom Catalog Visualizations](adr/ADR-002-Cloud-Run-Health-Probing-and-Custom-Catalog-Visualizations.md)
 - [ADR-003: Automated CI/CD Deployment via GitHub Actions](adr/ADR-003-Automated-CI-CD-Deployment-via-GitHub-Actions.md)
+- [ADR-004: Compliance Workbench MCP App Architecture](adr/ADR-004-Compliance-Workbench-MCP-App-Architecture.md)
