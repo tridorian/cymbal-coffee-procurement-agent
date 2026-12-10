@@ -17,6 +17,7 @@ import {
 import { createComplianceExpressApp } from "../src/server/index.js";
 import { WORKBENCH_RESOURCE_URI } from "../src/server/mcpServer.js";
 import { ComplianceStore } from "../src/server/store.js";
+import { operationsStore } from "../src/data/operationsData.js";
 
 interface JsonRpcResponse {
   jsonrpc: "2.0";
@@ -165,7 +166,7 @@ describe("Cymbal Coffee Compliance Workbench MCP Server", () => {
     expect(body.openFlags).toBeGreaterThanOrEqual(12);
   });
 
-  it("handles MCP JSON-RPC initialize and exposes all 15 annotated tools in tools/list", async () => {
+  it("handles MCP JSON-RPC initialize and exposes all registered tools in tools/list", async () => {
     const init = await postMcpRpc(baseUrl, {
       jsonrpc: "2.0",
       id: rpcId++,
@@ -196,7 +197,8 @@ describe("Cymbal Coffee Compliance Workbench MCP Server", () => {
       _meta?: { ui?: { resourceUri?: string; visibility?: string[] } };
     }>;
 
-    expect(tools).toHaveLength(15);
+    const expectedTools = [...Object.values(TOOL_NAMES), "render_a2ui_surface"];
+    expect(tools.map((t) => t.name).sort()).toEqual([...expectedTools].sort());
     const toolMap = new Map(tools.map((t) => [t.name, t]));
 
     const expectedReadOnly = [
@@ -518,5 +520,46 @@ describe("Cymbal Coffee Compliance Workbench MCP Server", () => {
     const poContent = poRes.json.result?.structuredContent as { order?: { po_id: string; status: string } };
     expect(poContent.order?.po_id).toMatch(/^PO-CYMBAL-/);
     expect(poContent.order?.status).toBe("Confirmed");
+
+    // Verify regional hubs, Equipment SOP lookup, and Skills over MCP live patch
+    expect(storesContent.stores?.length).toBe(operationsStore.listStores().length);
+    expect(new Set(storesContent.stores?.map((s) => s.region)).size).toBeGreaterThanOrEqual(4);
+
+    const sopRes = await postMcpRpc(baseUrl, {
+      jsonrpc: "2.0",
+      id: rpcId++,
+      method: "tools/call",
+      params: { name: TOOL_NAMES.LOOKUP_EQUIPMENT_SOP, arguments: { query: "grinder" } },
+    });
+    expect(sopRes.status).toBe(200);
+    const sopContent = sopRes.json.result?.structuredContent as { equipment_sops?: Array<{ clause_id: string }> };
+    expect(sopContent.equipment_sops?.[0]?.clause_id).toBe("CSOP-3010-4.3");
+
+    const briefRes = await postMcpRpc(baseUrl, {
+      jsonrpc: "2.0",
+      id: rpcId++,
+      method: "tools/call",
+      params: { name: TOOL_NAMES.GET_FLEET_OPERATIONS_BRIEF, arguments: { region: "Canada" } },
+    });
+    expect(briefRes.status).toBe(200);
+    const briefContent = briefRes.json.result?.structuredContent as { brief?: { hub_count: number } };
+    expect(briefContent.brief?.hub_count).toBe(3);
+
+    const skillPatchRes = await postMcpRpc(baseUrl, {
+      jsonrpc: "2.0",
+      id: rpcId++,
+      method: "tools/call",
+      params: {
+        name: TOOL_NAMES.UPDATE_CYMBAL_SKILL,
+        arguments: {
+          skill_id: "cymbal-equipment-sop-triage",
+          added_rule: "Always require CSOP-3010-4.3 lockout photo before clearing burr jam.",
+          reason: "Agent missed lockout step on PM-102.",
+        },
+      },
+    });
+    expect(skillPatchRes.status).toBe(200);
+    const skillPatchContent = skillPatchRes.json.result?.structuredContent as { skill?: { version: string } };
+    expect(skillPatchContent.skill?.version).toBe("1.1.0");
   });
 });

@@ -12,17 +12,45 @@ AI coding agents should also read [AGENTS.md](AGENTS.md) and [GEMINI.md](GEMINI.
    - `feat/<short-topic>` — new demo capabilities, MCP App tools, or agent flows
    - `fix/<short-topic>` — bug fixes, CI repairs, or deployment hardening
    - `docs/<short-topic>` — documentation, demo scripts, or ADR updates
-2. **Never push directly to `main`.** Always open a **Draft Pull Request** (`gh pr create --draft`) first so `.github/CODEOWNERS` and reviewers are not paged prematurely.
-3. **Keep commits focused** using Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `test:`).
-4. **CI Self-Heal to 100% Green:** Watch `.github/workflows/pr-checks.yml` on your Draft PR and fix/re-push any failing check until every required check is 100% green before marking the PR ready for review.
+2. **Never push directly to `main`.** Always open a **Draft Pull Request** (`gh pr create --draft --body-file ...`) first so `.github/CODEOWNERS` and reviewers are not paged prematurely.
+3. **Full, Untruncated PR Descriptions (Mandatory):** Follow [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) and always pass `--body-file` (never inline double-quoted `--body` strings containing backticks, which shells can mangle or truncate).
+4. **Keep commits focused** using Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `test:`).
+5. **CI Self-Heal to 100% Green:** Watch `.github/workflows/pr-checks.yml` on your Draft PR and fix/re-push any failing check until every required check is 100% green before marking the PR ready for review.
 
 ---
 
-## 2. Local Pre-Flight Checklist
+## 2. What Never Goes in This Repo
+
+- **No customer or prospect data:** Zero client names, figures, incident details, or client-specific file IDs in code, tests, docs, or skills.
+- **No secrets or credentials:** Zero API keys, OAuth client secrets, tokens, or service-account JSONs.
+- **No internal hostnames or private IPs:** Keep 100% of configs and scripts generic and public-OSS clean.
+
+---
+
+## 3. Local vs. PR CI Pre-Flight Split (Zero-Theater Guardrails)
+
+| Layer | Where It Runs | What It Checks (Non-Overlapping) |
+| --- | --- | --- |
+| **Fast Inner Loop** | **Local** (`python3 scripts/preflight_local.py` + `ruff check .`) | Dynamic behavior-contract tests, 50/50 GE composite JSON schema validation, `skills/*/SKILL.md` frontmatter, and targeted `capture_studio.py --themes dark,light` SVG/contrast QA. |
+| **Clean-Room Runtime** | **PR CI** (`PR Checks/test`) | Locked Python 3.12 `uv.lock` runtime (`google-adk`, `a2a-sdk`, `a2ui-agent-sdk`), `gitleaks`, `actionlint`, and `package_gemini_skills.py --check`. |
+| **Live Container E2E** | **PR CI** (`container-smoke` & `compliance-mcp-checks`) | Path-filtered Docker builds + real `POST /a2a/app` (`message/send` -> A2UI `v0.9`), `/api/operations/brief`, `POST /mcp` (`tools/list` + `tools/call`), and zero-CDN CSP bundle check. |
 
 Run the checks relevant to the demo(s) you touched before pushing:
 
-### Demo 1: Procurement Agent (`app/`)
+### Unified Local Preflight + Lint (Required for Every PR)
+```bash
+python3 scripts/preflight_local.py
+ruff check .
+```
+`scripts/preflight_local.py` runs unit tests, validates all 50 A2UI surfaces against the Gemini Enterprise composite catalog, checks `app/static/dashboard.html` container-smoke markers, and validates `skills/*/SKILL.md` frontmatter.
+
+### Visual Dark + Light QA (Required When Changing A2UI Cards)
+```bash
+python3 local_tester/capture_studio.py --viewports 760 --themes dark,light --only <surface>
+```
+Confirm 0 console/page errors and inspect the Dark and Light PNGs before pushing.
+
+### Demo 1 Full Coverage (`app/` — Python 3.12 + `uv`)
 ```bash
 uv sync --all-groups
 uv run ruff check .
@@ -33,8 +61,17 @@ uv run pytest tests/unit/ --cov=app --cov-fail-under=80
 ```bash
 cd mcp_compliance_app
 npm ci
-npm run build
 npm test
+npm run build
+```
+
+### Gemini Enterprise Skills Standards & Packaging (`skills/`)
+- Each skill lives in `skills/<skill-name>/SKILL.md` with YAML frontmatter where `name` matches the folder name and `description` is `<= 300` characters (concise so it does not crowd the shared context budget).
+- Optional supporting notes go under `references/` (Gemini Enterprise loads `references/`).
+- Validate and package uploadable ZIPs with:
+```bash
+python3 scripts/package_gemini_skills.py --check   # CI / preflight check
+python3 scripts/package_gemini_skills.py           # writes dist/gemini-enterprise/*.zip
 ```
 
 ### Repository-Wide Security & Hygiene

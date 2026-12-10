@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Local preflight test runner (runs unit tests + container-smoke HTML checks + Studio schema check without google-adk)."""
+
+from __future__ import annotations
+
+import importlib.abc
+import importlib.machinery
+import pathlib
+import sys
+import types
+from unittest.mock import MagicMock
+
+REPO = pathlib.Path(__file__).resolve().parent.parent
+APP_DIR = REPO / "app"
+LOCAL_TESTER = REPO / "local_tester"
+
+sys.path.insert(0, str(REPO))
+sys.path.insert(0, str(LOCAL_TESTER))
+sys.path.insert(0, str(REPO / "scripts"))
+
+
+class _StubFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
+    ROOTS = ("a2a", "a2ui")
+
+    def find_spec(self, name, path=None, target=None):
+        if name.split(".")[0] in self.ROOTS:
+            return importlib.machinery.ModuleSpec(name, self, is_package=True)
+        return None
+
+    def create_module(self, spec):
+        m = MagicMock(name=spec.name)
+        m.__path__ = []
+        m.__name__ = spec.name
+        m.__spec__ = spec
+        return m
+
+    def exec_module(self, module):
+        return None
+
+
+def _setup_stubs() -> None:
+    if not any(isinstance(f, _StubFinder) for f in sys.meta_path):
+        sys.meta_path.append(_StubFinder())
+    pkg = types.ModuleType("app")
+    pkg.__path__ = [str(APP_DIR)]
+    sys.modules["app"] = pkg
+
+
+def main() -> int:
+    # 1. Demo Launcher HTML & idle-aware polling contracts (no brittle button-copy checks)
+    dash = (APP_DIR / "static" / "dashboard.html").read_text(encoding="utf-8")
+    assert "Cymbal Coffee" in dash, "Missing 'Cymbal Coffee' in dashboard.html"
+    for sym in ("startDemoSession", "stopDemoSession", "visibilitychange"):
+        assert sym in dash, f"Missing '{sym}' in dashboard.html"
+    print("[preflight] dashboard.html contract markers: OK")
+
+    # 2. Studio GE composite schema validation across all 50 surfaces
+    import studio
+
+    res = studio.api_validate_all({"state": ["multi_crisis"]})
+    failed = {k: v for k, v in res.items() if not v.get("ok")}
+    assert not failed, f"Studio schema failures: {failed}"
+    print(f"[preflight] studio schema validation: {len(res)}/{len(res)} OK")
+
+    # 2b. Validate skills/*/SKILL.md frontmatter
+    import package_gemini_skills
+
+    skill_dirs = package_gemini_skills.validate_skills()
+    print(f"[preflight] skills/*/SKILL.md validation: {len(skill_dirs)} OK")
+
+    # 3. Run pytest on all non-ADK unit tests
+    _setup_stubs()
+    import pytest
+
+    test_files = [
+        str(REPO / "tests/unit/test_a2ui_generator.py"),
+        str(REPO / "tests/unit/test_business_cards.py"),
+        str(REPO / "tests/unit/test_repo_hygiene.py"),
+        str(REPO / "tests/unit/test_deployment_contract.py"),
+        str(REPO / "tests/unit/test_check_a2ui_compat.py"),
+    ]
+    code = pytest.main(["-q", *test_files])
+    if code != 0:
+        return code
+    print("[preflight] ALL LOCAL CHECKS PASSED")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

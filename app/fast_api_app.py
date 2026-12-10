@@ -24,6 +24,14 @@ from app.app_utils.a2a import attach_a2a_routes
 from app.app_utils.telemetry import setup_telemetry
 from app.app_utils.typing import Feedback
 from app.database import get_all_stores_telemetry, get_purchase_orders
+from app.tools.operations import (
+    get_executive_morning_brief,
+    get_preventive_maintenance_queue,
+    get_store_onboarding_pipeline,
+    get_subscription_churn_risk,
+    get_supplier_sla_metrics,
+    lookup_equipment_sop_mapping,
+)
 from app.tools.procurement import create_purchase_order
 from app.tools.telemetry import (
     get_simulation_status,
@@ -324,11 +332,39 @@ def api_create_po() -> dict:
 
 @app.post("/api/dashboard/reset")
 def api_reset_telemetry() -> dict:
-    from app.database import update_sensor_level
+    from app.tools.telemetry import reset_demo_session
 
-    update_sensor_level("downtown-flagship", "dark-roast-beans", 82.0)
-    update_sensor_level("airport-express", "dark-roast-beans", 15.0)
-    return {"status": "reset"}
+    return {"status": "reset", **reset_demo_session()}
+
+
+@app.get("/api/operations/brief")
+def api_operations_brief(region: str = "all") -> dict:
+    return get_executive_morning_brief(region=region)
+
+
+@app.get("/api/operations/onboarding")
+def api_operations_onboarding(rollout_id: str = "all") -> dict:
+    return get_store_onboarding_pipeline(rollout_id=rollout_id)
+
+
+@app.get("/api/operations/suppliers")
+def api_operations_suppliers() -> dict:
+    return get_supplier_sla_metrics()
+
+
+@app.get("/api/operations/maintenance")
+def api_operations_maintenance(region: str = "all") -> dict:
+    return get_preventive_maintenance_queue(region=region)
+
+
+@app.get("/api/operations/churn")
+def api_operations_churn(region: str = "all") -> dict:
+    return get_subscription_churn_risk(region=region)
+
+
+@app.get("/api/operations/equipment-sops")
+def api_operations_equipment_sops(query: str = "all") -> dict:
+    return lookup_equipment_sop_mapping(asset_or_issue=query)
 
 
 @app.post("/feedback")

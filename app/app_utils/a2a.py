@@ -256,6 +256,12 @@ class CustomA2aAgentExecutor(agent_execution.AgentExecutor):
         event_queue: events.EventQueue,
     ) -> None:
         query = context.get_user_input()
+        try:
+            from app.tools.telemetry import touch_simulation_session
+
+            touch_simulation_session()
+        except Exception as ex:
+            logger.debug("Simulation session touch skipped: %s", ex)
         active_a2ui_version = _activate_a2ui_version(context, self._agent_card)
         logger.info("Activated A2UI extension version: %s", active_a2ui_version)
 

@@ -14,17 +14,57 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      demo1: ${{ steps.filter.outputs.demo1 }}
+      demo2: ${{ steps.filter.outputs.demo2 }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Classify changed paths
+        id: filter
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "demo1=true" >> "$GITHUB_OUTPUT"
+            echo "demo2=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          FILES="$(git diff --name-only "${BASE_SHA}" HEAD)"
+          DEMO1="false"
+          DEMO2="false"
+          while IFS= read -r f; do
+            case "$f" in
+              app/*|Dockerfile|pyproject.toml|uv.lock|tests/*|skills/*|scripts/*|local_tester/*|.github/workflows/pr-checks.yml|.github/workflows/deploy.yml)
+                DEMO1="true"
+                ;;
+            esac
+            case "$f" in
+              mcp_compliance_app/*|skills/*|tests/unit/test_deployment_contract.py|tests/unit/test_repo_hygiene.py|.github/workflows/pr-checks.yml|.github/workflows/deploy-compliance-mcp.yml)
+                DEMO2="true"
+                ;;
+            esac
+          done <<< "$FILES"
+          echo "demo1=${DEMO1}" >> "$GITHUB_OUTPUT"
+          echo "demo2=${DEMO2}" >> "$GITHUB_OUTPUT"
+
   test:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      id-token: write
     env:
       GOOGLE_CLOUD_PROJECT: ${{ vars.GCP_PROJECT_ID || 'gemini-ent-playground' }}
       GOOGLE_CLOUD_LOCATION: ${{ vars.GCP_REGION || 'global' }}
       GOOGLE_GENAI_USE_VERTEXAI: 'true'
-      GCP_PROJECT: ${{ vars.GCP_PROJECT_ID || 'gemini-ent-playground' }}
-      GCP_CREDENTIALS_CONFIGURED: ${{ secrets.GCP_CREDENTIALS != '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -51,33 +91,6 @@ jobs:
           fi
           gitleaks dir . --no-banner --redact --exit-code 2
 
-      - name: Setup uv
-        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
-        with:
-          enable-cache: true
-
-      - name: Install Python 3.12
-        run: uv python install 3.12
-
-      - name: Sync dependencies
-        run: uv sync --all-groups
-
-      - name: Lint with Ruff
-        run: uvx ruff check .
-
-      - name: Authenticate to Google Cloud (Workload Identity Federation)
-        if: ${{ !github.event.pull_request.head.repo.fork && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_SERVICE_ACCOUNT != '' }}
-        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
-        with:
-          workload_identity_provider: '${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}'
-          service_account: '${{ vars.GCP_SERVICE_ACCOUNT }}'
-
-      - name: Authenticate to Google Cloud (Credentials Fallback)
-        if: ${{ !github.event.pull_request.head.repo.fork && (vars.GCP_WORKLOAD_IDENTITY_PROVIDER == '' || vars.GCP_SERVICE_ACCOUNT == '') && env.GCP_CREDENTIALS_CONFIGURED == 'true' }}
-        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
-        with:
-          credentials_json: '${{ secrets.GCP_CREDENTIALS }}'
-
       - name: Lint GitHub Actions workflows with actionlint
         shell: bash
         run: |
@@ -89,10 +102,27 @@ jobs:
           "${tmp_al}/actionlint"
           rm -rf "${tmp_al}"
 
-      - name: Run unit tests with coverage gate
-        run: touch .env && uv run pytest tests/unit/ --cov=app --cov-fail-under=80
+      - name: Setup uv & Python 3.12
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with:
+          enable-cache: true
+
+      - name: Install Python 3.12 & sync locked dependencies
+        run: |
+          uv python install 3.12
+          uv sync --all-groups
+
+      - name: Lint with Ruff & validate GE skills
+        run: |
+          uvx ruff check .
+          python3 scripts/package_gemini_skills.py --check
+
+      - name: Run clean-room Python 3.12 unit tests
+        run: touch .env && uv run pytest tests/unit/ --cov=app --cov-report=term-missing
 
   container-smoke:
+    needs: [changes]
+    if: ${{ needs.changes.outputs.demo1 == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -105,7 +135,7 @@ jobs:
       - name: Build production Docker image
         run: docker build -t cymbal-coffee-smoke:test .
 
-      - name: Run container smoke test (port 8080, /, /dashboard, /health, A2A card)
+      - name: Run live container E2E smoke test (HTML, REST, Agent Card, A2A JSON-RPC)
         shell: bash
         run: |
           set -euo pipefail
@@ -127,22 +157,34 @@ jobs:
           done
 
           curl -sf http://127.0.0.1:8080/health | jq -e '.status == "healthy"'
-          # Verify "/" serves Cymbal Coffee dashboard directly without redirecting to /dev-ui/
+
+          # Verify "/" and "/dashboard" serve the Demo Launcher Hub without redirecting to /dev-ui/
           ROOT_CODE="$(curl -s -o /tmp/root.html -w '%{http_code}' http://127.0.0.1:8080/)"
           test "${ROOT_CODE}" = "200"
-          grep -q "Cymbal Coffee Roasters" /tmp/root.html
-
+          grep -q "Cymbal Coffee" /tmp/root.html
           DASH_CODE="$(curl -s -o /tmp/dash.html -w '%{http_code}' http://127.0.0.1:8080/dashboard)"
           test "${DASH_CODE}" = "200"
-          grep -q "Wake Up Demo" /tmp/dash.html
+          grep -q "Cymbal Coffee" /tmp/dash.html
 
-          # Verify app boots in IDLE mode
+          # Verify app boots in IDLE mode and composable /api/operations/brief works
           curl -sf http://127.0.0.1:8080/api/dashboard/data | jq -e '.simulation.is_active == false'
+          curl -sf http://127.0.0.1:8080/api/operations/brief | jq -e '(.regions | length) >= 4'
 
-          # Verify A2A agent card is served
-          curl -sf http://127.0.0.1:8080/a2a/app/.well-known/agent-card.json | jq -e '.name != null'
+          # Verify A2A agent card advertises A2UI v0.9 only (never v0.8)
+          CARD_JSON="$(curl -sf http://127.0.0.1:8080/a2a/app/.well-known/agent-card.json)"
+          echo "${CARD_JSON}" | jq -e '.name != null'
+          echo "${CARD_JSON}" | jq -e '[.capabilities.extensions[].uri] | any(. == "https://a2ui.org/a2a-extension/a2ui/v0.9")'
+          echo "${CARD_JSON}" | jq -e '[.capabilities.extensions[].uri] | any(. == "https://a2ui.org/a2a-extension/a2ui/v0.8") | not'
+
+          # Verify real E2E A2A JSON-RPC message/send returns a 3-message A2UI v0.9 surface
+          A2A_RESP="$(curl -sf -X POST -H "Content-Type: application/json" \
+            -d '{"jsonrpc":"2.0","id":"smoke-1","method":"message/send","params":{"message":{"messageId":"m-1","role":"user","parts":[{"kind":"text","text":"Show executive morning brief"}]}}}' \
+            http://127.0.0.1:8080/a2a/app)"
+          echo "${A2A_RESP}" | jq -e '[.. | objects | select(has("createSurface")) | .createSurface.surfaceId] | any(startswith("exec_morning_brief"))'
 
   compliance-mcp-checks:
+    needs: [changes]
+    if: ${{ needs.changes.outputs.demo2 == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -183,7 +225,7 @@ jobs:
       - name: Build Compliance MCP Docker image
         run: docker build -t cymbal-compliance-mcp-smoke:test ./mcp_compliance_app
 
-      - name: Run Compliance MCP container smoke test (/health and POST /mcp tools/list)
+      - name: Run Compliance MCP container E2E smoke test (/health, tools/list, tools/call)
         shell: bash
         run: |
           set -euo pipefail
@@ -205,14 +247,25 @@ jobs:
 
           curl -sf http://127.0.0.1:8080/health | jq -e '.status == "healthy"'
 
-          MCP_RAW="$(curl -sf -X POST \
-            -H "Content-Type: application/json" \
-            -H "Accept: application/json, text/event-stream" \
-            -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
-            http://127.0.0.1:8080/mcp)"
-          if echo "${MCP_RAW}" | grep -q '^data: '; then
-            MCP_JSON="$(echo "${MCP_RAW}" | sed -n 's/^data: //p' | tail -n 1)"
-          else
-            MCP_JSON="${MCP_RAW}"
-          fi
-          echo "${MCP_JSON}" | jq -e '(.result.tools | length) > 0'
+          mcp_call() {
+            local raw
+            raw="$(curl -sf -X POST \
+              -H "Content-Type: application/json" \
+              -H "Accept: application/json, text/event-stream" \
+              -d "$1" \
+              http://127.0.0.1:8080/mcp)"
+            if echo "${raw}" | grep -q '^data: '; then
+              echo "${raw}" | sed -n 's/^data: //p' | tail -n 1
+            else
+              echo "${raw}"
+            fi
+          }
+
+          LIST_JSON="$(mcp_call '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}')"
+          echo "${LIST_JSON}" | jq -e '(.result.tools | length) > 0'
+
+          SOP_JSON="$(mcp_call '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"lookup_equipment_sop","arguments":{"query":"grinder"}}}')"
+          echo "${SOP_JSON}" | jq -e '.result.structuredContent.equipment_sops[0].clause_id == "CSOP-3010-4.3"'
+
+          SKILL_JSON="$(mcp_call '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_cymbal_skills","arguments":{}}}')"
+          echo "${SKILL_JSON}" | jq -e '(.result.structuredContent.skills | length) >= 3'

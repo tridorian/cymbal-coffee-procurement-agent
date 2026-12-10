@@ -50,10 +50,15 @@ STATES = ["healthy", "single_stockout", "multi_crisis", "temp_anomaly"]
 # Preferred order + labels for generator cards. Anything else named build_*
 # (zero required args) is auto-discovered and appended.
 CARD_ORDER = [
+    ("exec_morning_brief", "Executive morning brief"),
     ("fleet_inventory", "Fleet inventory alert"),
     ("visual_chart", "Visual chart (VegaChart)"),
     ("consumption_analysis", "Consumption analysis"),
     ("budget_spend", "Budget vs MTD spend"),
+    ("store_onboarding", "Store onboarding"),
+    ("supplier_sla", "Supplier SLA & margin"),
+    ("preventive_maintenance", "Preventive maintenance"),
+    ("subscription_churn", "Subscription churn risk"),
     ("reorder_form", "Reorder form"),
     ("po_confirmation", "PO confirmation"),
     ("delivery_tracking", "Delivery tracking"),
@@ -67,6 +72,11 @@ CARD_ALIASES = {
     "hybrid_menu": ["hybrid", "hybrid_ui", "menu", "hybrid_launcher", "launcher"],
     "budget_spend": ["budget", "spend_vs_budget", "budget_vs_spend"],
     "reorder_form": ["reorder", "custom_order", "order_form"],
+    "exec_morning_brief": ["morning_brief", "brief"],
+    "store_onboarding": ["onboarding", "provisioning"],
+    "supplier_sla": ["sla", "suppliers"],
+    "preventive_maintenance": ["maintenance", "equipment_maintenance"],
+    "subscription_churn": ["churn", "subscriptions"],
 }
 
 _lock = threading.RLock()
@@ -232,6 +242,13 @@ def apply_state(db, state: str) -> None:
         conn.commit()
     finally:
         conn.close()
+    try:
+        tel = sys.modules.get("app.tools.telemetry")
+        if tel and hasattr(tel, "SIMULATION_STATE"):
+            tel.SIMULATION_STATE["auto_wake"] = False
+            tel.SIMULATION_STATE["is_active"] = False
+    except Exception:
+        pass
 
 
 # --------------------------------------------------------------------------- #
@@ -305,7 +322,7 @@ def lab_index() -> list[dict]:
             for k, v in lab_fixtures.FIXTURES.items()]
 
 
-def get_messages(surface: str, state: str, mods) -> tuple[list[dict], dict]:
+def get_messages(surface: str, state: str, mods, *, theme: str = "dark") -> tuple[list[dict], dict]:
     """Return (messages, meta) for a surface id."""
     if surface.startswith("lab:"):
         import lab_fixtures
@@ -323,6 +340,8 @@ def get_messages(surface: str, state: str, mods) -> tuple[list[dict], dict]:
     for card in discover_cards(mods):
         if card["id"] == surface:
             apply_state(mods["database"], state)
+            if hasattr(mods["database"], "set_ui_pref"):
+                mods["database"].set_ui_pref("theme_mode", "light" if theme == "light" else "dark")
             fn = getattr(sys.modules[card["module"]], card["fn"])
             return fn(), {"source": f"{card['module']}.{card['fn']}", "kind": "card"}
     raise KeyError(f"unknown surface {surface}")
@@ -478,10 +497,11 @@ def api_surfaces(mods) -> dict:
 def api_render(q) -> dict:
     surface = q.get("surface", ["fleet_inventory"])[0]
     state = q.get("state", ["healthy"])[0]
+    theme = q.get("theme", ["dark"])[0]
     with _lock:
         mods = load_app()
         try:
-            messages, meta = get_messages(surface, state, mods)
+            messages, meta = get_messages(surface, state, mods, theme=theme)
         except Exception as exc:
             return {"ok": False, "surface": surface, "state": state, "error": f"{type(exc).__name__}: {exc}",
                     "trace": traceback.format_exc()[-1800:], "messages": []}

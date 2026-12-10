@@ -347,6 +347,76 @@ export async function dispatchComplianceTool(
       };
     }
 
+    case TOOL_NAMES.LOOKUP_EQUIPMENT_SOP: {
+      const args = rawArgs as { query?: string };
+      const mappings = operationsStore.lookupEquipmentSop(args.query);
+      const lines = mappings.map((m) => `- ${m.clause_id} (${m.asset_type}): ${m.check_summary}`);
+      return {
+        tool_name: TOOL_NAMES.LOOKUP_EQUIPMENT_SOP,
+        summary: `Matched ${mappings.length} Equipment SOP clause(s):\n${lines.join("\n")}`,
+        state: store.getState(actorCtx),
+        equipment_sops: mappings,
+      } as unknown as ToolPayload;
+    }
+
+    case TOOL_NAMES.GET_FLEET_OPERATIONS_BRIEF: {
+      const args = rawArgs as { region?: string };
+      const brief = operationsStore.getFleetOperationsBrief(args.region);
+      return {
+        tool_name: TOOL_NAMES.GET_FLEET_OPERATIONS_BRIEF,
+        summary: `${brief.network_scope} — ${brief.hub_count} hubs, MTD $${brief.total_mtd_usd.toLocaleString()} / $${brief.total_budget_usd.toLocaleString()}.`,
+        state: store.getState(actorCtx),
+        brief,
+      } as unknown as ToolPayload;
+    }
+
+    case TOOL_NAMES.CHECK_ONBOARDING_EQUIPMENT_COMPLIANCE: {
+      const args = rawArgs as { store_name?: string };
+      const check = operationsStore.checkOnboardingCompliance(args.store_name);
+      return {
+        tool_name: TOOL_NAMES.CHECK_ONBOARDING_EQUIPMENT_COMPLIANCE,
+        summary: `Onboarding SOP check for ${check.store}: ${check.status} (${check.required_sops.length} SOP gates).`,
+        state: store.getState(actorCtx),
+        onboarding_check: check,
+      } as unknown as ToolPayload;
+    }
+
+    case TOOL_NAMES.LIST_CYMBAL_SKILLS: {
+      const skills = operationsStore.listSkills();
+      const lines = skills.map((s) => `- ${s.skill_id} (v${s.version}): ${s.description}`);
+      return {
+        tool_name: TOOL_NAMES.LIST_CYMBAL_SKILLS,
+        summary: `${skills.length} Cymbal Skills available over MCP:\n${lines.join("\n")}`,
+        state: store.getState(actorCtx),
+        skills,
+      } as unknown as ToolPayload;
+    }
+
+    case TOOL_NAMES.GET_CYMBAL_SKILL: {
+      const args = rawArgs as { skill_id: string };
+      const skill = operationsStore.getSkill(args.skill_id);
+      if (!skill) {
+        throw new Error(`Unknown Cymbal skill '${args.skill_id}'.`);
+      }
+      return {
+        tool_name: TOOL_NAMES.GET_CYMBAL_SKILL,
+        summary: `Loaded ${skill.skill_id} v${skill.version} (${skill.changelog.length} live patch(es)).\n\n${skill.markdown}`,
+        state: store.getState(actorCtx),
+        skill,
+      } as unknown as ToolPayload;
+    }
+
+    case TOOL_NAMES.UPDATE_CYMBAL_SKILL: {
+      const args = rawArgs as { skill_id: string; added_rule: string; reason: string };
+      const updated = operationsStore.updateSkill(args.skill_id, args.added_rule, args.reason);
+      return {
+        tool_name: TOOL_NAMES.UPDATE_CYMBAL_SKILL,
+        summary: `Patched ${updated.skill_id} -> v${updated.version} (reason: ${args.reason}).`,
+        state: store.getState(actorCtx),
+        skill: updated,
+      } as unknown as ToolPayload;
+    }
+
     default:
       throw new Error(`Unknown compliance tool: ${String(name)}`);
   }
@@ -838,6 +908,108 @@ export function createComplianceMcpServer(
       return toToolResult(payload);
     },
   );
+
+  // 15. lookup_equipment_sop
+  registerAppTool(
+    server,
+    TOOL_NAMES.LOOKUP_EQUIPMENT_SOP,
+    {
+      title: "Lookup Equipment Safety SOP",
+      description: "Maps commercial coffee equipment (grinder, chiller, boiler, steam wand, brewer) to governing CSOP/CGMP clauses.",
+      inputSchema: z.object({ query: z.string().optional().describe("Asset, issue, or SOP clause ID (e.g., grinder, chiller, CSOP-3010-4.3).") }),
+      annotations: READ_ONLY_ANNOTATIONS,
+      _meta: { ui: { resourceUri: WORKBENCH_RESOURCE_URI } },
+    },
+    async (args): Promise<CallToolResult> => toToolResult(await dispatchComplianceTool(TOOL_NAMES.LOOKUP_EQUIPMENT_SOP, args, store, actorCtx)),
+  );
+
+  // 16. get_fleet_operations_brief
+  registerAppTool(
+    server,
+    TOOL_NAMES.GET_FLEET_OPERATIONS_BRIEF,
+    {
+      title: "Get Fleet Operations Brief",
+      description: "Returns unified Cymbal Coffee Roasters 4-region / 12-hub operations and Equipment SOP summary.",
+      inputSchema: z.object({ region: z.string().optional().describe("Optional region filter (US West, Canada & Northeast, US Central, LATAM).") }),
+      annotations: READ_ONLY_ANNOTATIONS,
+      _meta: { ui: { resourceUri: WORKBENCH_RESOURCE_URI } },
+    },
+    async (args): Promise<CallToolResult> => toToolResult(await dispatchComplianceTool(TOOL_NAMES.GET_FLEET_OPERATIONS_BRIEF, args, store, actorCtx)),
+  );
+
+  // 17. check_onboarding_equipment_compliance
+  registerAppTool(
+    server,
+    TOOL_NAMES.CHECK_ONBOARDING_EQUIPMENT_COMPLIANCE,
+    {
+      title: "Check Onboarding Equipment Compliance",
+      description: "Verifies CSOP/CGMP equipment and cold-chain gates for a new Coffee-as-a-Service store rollout.",
+      inputSchema: z.object({ store_name: z.string().optional().describe("Store name (e.g., Toronto Harbourfront (#204)).") }),
+      annotations: READ_ONLY_ANNOTATIONS,
+      _meta: { ui: { resourceUri: WORKBENCH_RESOURCE_URI } },
+    },
+    async (args): Promise<CallToolResult> => toToolResult(await dispatchComplianceTool(TOOL_NAMES.CHECK_ONBOARDING_EQUIPMENT_COMPLIANCE, args, store, actorCtx)),
+  );
+
+  // 18. list_cymbal_skills
+  registerAppTool(
+    server,
+    TOOL_NAMES.LIST_CYMBAL_SKILLS,
+    {
+      title: "List Cymbal Skills",
+      description: "Lists live versioned Cymbal Coffee operational skills served over MCP.",
+      inputSchema: z.object({}),
+      annotations: READ_ONLY_ANNOTATIONS,
+      _meta: { ui: { resourceUri: WORKBENCH_RESOURCE_URI } },
+    },
+    async (args): Promise<CallToolResult> => toToolResult(await dispatchComplianceTool(TOOL_NAMES.LIST_CYMBAL_SKILLS, args, store, actorCtx)),
+  );
+
+  // 19. get_cymbal_skill
+  registerAppTool(
+    server,
+    TOOL_NAMES.GET_CYMBAL_SKILL,
+    {
+      title: "Get Cymbal Skill",
+      description: "Reads the live instructions for a Cymbal operational skill so agents always use the latest rules.",
+      inputSchema: z.object({ skill_id: z.string().describe("Skill ID (e.g., cymbal-equipment-sop-triage).") }),
+      annotations: READ_ONLY_ANNOTATIONS,
+      _meta: { ui: { resourceUri: WORKBENCH_RESOURCE_URI } },
+    },
+    async (args): Promise<CallToolResult> => toToolResult(await dispatchComplianceTool(TOOL_NAMES.GET_CYMBAL_SKILL, args, store, actorCtx)),
+  );
+
+  // 20. update_cymbal_skill
+  registerAppTool(
+    server,
+    TOOL_NAMES.UPDATE_CYMBAL_SKILL,
+    {
+      title: "Update Cymbal Skill (Live Patch)",
+      description: "Patches a Cymbal skill in-session when an agent misses a requirement, bumping its version immediately.",
+      inputSchema: z.object({
+        skill_id: z.string().describe("Target skill ID (e.g., cymbal-equipment-sop-triage)."),
+        added_rule: z.string().describe("New rule to append to the skill."),
+        reason: z.string().describe("What the agent missed and why this rule fixes it."),
+      }),
+      annotations: WRITE_ANNOTATIONS,
+      _meta: { ui: { resourceUri: WORKBENCH_RESOURCE_URI } },
+    },
+    async (args): Promise<CallToolResult> => toToolResult(await dispatchComplianceTool(TOOL_NAMES.UPDATE_CYMBAL_SKILL, args, store, actorCtx)),
+  );
+
+  for (const sk of operationsStore.listSkills()) {
+    server.registerResource(
+      `Skill: ${sk.skill_id}`,
+      `skill://cymbal/${sk.skill_id}`,
+      { mimeType: "text/markdown", description: sk.description },
+      async (): Promise<ReadResourceResult> => {
+        const current = operationsStore.getSkill(sk.skill_id) ?? sk;
+        return {
+          contents: [{ uri: `skill://cymbal/${current.skill_id}`, mimeType: "text/markdown", text: current.markdown }],
+        };
+      },
+    );
+  }
 
   // Register interactive SEP-1865 UI Resource with strict CSP on BOTH listing and contents[]
   registerAppResource(

@@ -21,13 +21,13 @@ For completed milestones (including `actionlint`, `vars.*` WIF config, `--no-all
 
 ## Demo 1: Procurement Agent (`app/`)
 
-- [ ] **Multi-Tenant Store Telemetry Scaling:** Extend `STORE_TELEMETRY` to support additional regional Cymbal Coffee Roasters branches.
-- [ ] **New Coffee-as-a-Service A2UI Cards (`app/`):**
-  - **Store Onboarding & Equipment Provisioning Card:** Track new franchise shop IoT bin kits, espresso machine setup, and initial delivery schedules.
-  - **Supplier SLA & Margin Impact Card:** Compare supplier lead times, unit-cost variance, and expedited reorder surcharges vs. scheduled replenishment.
-  - **Preventive Maintenance & Uptime Card:** Group chiller temp spikes, grinder RPM drops, and boiler pressure drift into technician dispatch cards with estimated lost-cup revenue.
-  - **Subscription Renewal & Churn Risk Card:** Surface Coffee-as-a-Service shops with consumption drops or overdue invoices ahead of renewal.
-  - **Executive Morning Brief Card:** One-screen daily VP digest using the `MaterialMenu` quick-switch submenu across stockouts, spend vs. budget, cold chain, open POs, and compliance flags.
+- [x] **Multi-Tenant Store Telemetry Scaling:** Expanded to **12 regional hubs across 4 regions** (`US West`, `Canada & Northeast`, `US Central`, `LATAM`) representing the 650+ shop network, with 6-month historical spend and 14-day consumption data.
+- [x] **New Coffee-as-a-Service A2UI Cards (`app/`):**
+  - **Store Onboarding & Equipment Provisioning Card (`store_onboarding`):** Track new franchise shop IoT bin kits, espresso machine setup (`CSOP-3120-5.2`), first roast shipment (`CSOP-3030-3.4`), and barista SOP QA (`CSOP-3010-4.4`).
+  - **Supplier SLA & Margin Impact Card (`supplier_sla`):** Compare supplier lead times, unit-cost variance, and expedited reorder surcharges vs. scheduled replenishment.
+  - **Preventive Maintenance & Uptime Card (`preventive_maintenance`):** Group chiller temp spikes, grinder RPM drops, and boiler pressure drift into technician dispatch cards with estimated lost-cup revenue and Equipment SOP links.
+  - **Subscription Renewal & Churn Risk Card (`subscription_churn`):** Surface Coffee-as-a-Service shops with consumption drops or overdue invoices ahead of renewal.
+  - **Executive Morning Brief Card (`exec_morning_brief`):** One-screen daily VP digest using the `MaterialMenu` quick-switch submenu across stockouts, 6-month spend vs. budget, cold chain, open POs, and Light/Dark theme toggle.
 
 ## Demo 2 Follow-Ups (`mcp_compliance_app/`)
 
