@@ -31,6 +31,7 @@ import { DocxViewerEditor } from "./components/DocxViewerEditor";
 import { RegulatoryImpactView } from "./components/RegulatoryImpactView";
 import { RequirementsRegisterView } from "./components/RequirementsRegisterView";
 import { FocusedTaskCard } from "./components/FocusedTaskCard";
+import { FleetOperationsView } from "./components/FleetOperationsView";
 import "./styles.css";
 
 const WORKBENCH_DEFAULT_TOOLS = new Set<ToolName>([
@@ -273,6 +274,8 @@ function WorkbenchSurface({
   const [activeTab, setActiveTab] = useState<WorkbenchTab>(
     initialPayload?.state.active_tab ?? "queue",
   );
+  const [fleetOpen, setFleetOpen] = useState<boolean>(false);
+  const [fleetStoreId, setFleetStoreId] = useState<string | undefined>(undefined);
   const [registerSubTab, setRegisterSubTab] =
     useState<RegisterSubTab>("clauses");
   const [selectedPersonaId, setSelectedPersonaId] = useState<string>("elena");
@@ -941,6 +944,33 @@ function WorkbenchSurface({
 
   const safeInsets = hostContext?.safeAreaInsets;
 
+  if (fleetOpen) {
+    return (
+      <div
+        ref={shellRef}
+        className={`wb-shell${isFullscreen ? " is-fullscreen" : ""}`}
+        data-theme-active={theme}
+        style={{
+          paddingTop: safeInsets?.top,
+          paddingRight: safeInsets?.right,
+          paddingBottom: safeInsets?.bottom,
+          paddingLeft: safeInsets?.left,
+        }}
+      >
+        <FleetOperationsView
+          invokeTool={invokeTool}
+          initialStoreId={fleetStoreId}
+          onOpenCompliance={(tab) => {
+            setActiveTab(tab);
+            setViewMode("workbench");
+            setFleetOpen(false);
+          }}
+          onClose={() => setFleetOpen(false)}
+        />
+      </div>
+    );
+  }
+
   if (viewMode === "card" && !isFullscreen && state) {
     return (
       <div
@@ -1002,6 +1032,10 @@ function WorkbenchSurface({
           }}
           onInvokeOpsTool={(name, args) => {
             void handleInvokeOpsTool(name, args);
+          }}
+          onOpenFleetOperations={(storeId) => {
+            setFleetStoreId(storeId);
+            setFleetOpen(true);
           }}
         />
       </div>
@@ -1143,6 +1177,17 @@ function WorkbenchSurface({
           {state && (
             <span className="wb-tab-badge">{state.kpis.total_clauses}</span>
           )}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={false}
+          className="wb-tab"
+          data-testid="open-fleet-ops"
+          onClick={() => setFleetOpen(true)}
+        >
+          <span>Fleet Ops</span>
+          <span className="wb-tab-badge">5</span>
         </button>
       </nav>
 

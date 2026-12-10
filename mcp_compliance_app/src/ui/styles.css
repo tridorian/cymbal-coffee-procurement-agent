@@ -1793,3 +1793,13 @@ summary:focus-visible {
     justify-content: center;
   }
 }
+
+/* Fleet Operations full view */
+.wb-fleet { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.wb-fleet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.wb-fleet-head-actions { display: flex; gap: 8px; }
+.wb-fleet-stores { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.wb-fleet-store { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 12px; text-align: left; cursor: pointer; border: 1px solid var(--wb-border); border-radius: var(--wb-radius-md); background: var(--wb-surface); color: var(--wb-text); font: inherit; }
+.wb-fleet-store.is-active { border-color: var(--wb-accent); background: var(--wb-accent-soft); }
+.wb-fleet-store-name { font-weight: 600; font-size: 13px; }
+.wb-fleet-panel { border: 1px solid var(--wb-border); border-radius: var(--wb-radius-md); background: var(--wb-surface); padding: 12px; display: flex; flex-direction: column; gap: 6px; }

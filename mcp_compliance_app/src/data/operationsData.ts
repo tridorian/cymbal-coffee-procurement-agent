@@ -2,7 +2,20 @@
 /**
  * Synthetic Cymbal Coffee Roasters store, inventory telemetry, supplier catalog,
  * and purchase-order store backing the 4 general Cymbal Coffee MCP tools.
+ *
+ * The 5-store fleet (#101-#105), budgets, month-to-date spend, bin levels,
+ * hourly burn rates and equipment telemetry mirror the seed values of the
+ * Cymbal procurement agent database (app/database.py) so the MCP App and the
+ * A2UI cards tell the same story.
  */
+
+export interface EquipmentStatus {
+  equipment_id: string;
+  name: string;
+  status: "OK" | "WARNING" | "FAULT";
+  temp_celsius: number;
+  note: string;
+}
 
 export interface CymbalStore {
   store_id: string;
@@ -10,6 +23,10 @@ export interface CymbalStore {
   city: string;
   manager: string;
   status: "Operational" | "Attention Required";
+  store_number: number;
+  monthly_budget_usd: number;
+  mtd_spend_usd: number;
+  equipment: EquipmentStatus[];
 }
 
 export interface StoreBinTelemetry {
@@ -21,6 +38,11 @@ export interface StoreBinTelemetry {
   level_percent: number;
   status: "CRITICAL" | "WARNING" | "HEALTHY";
   unit_summary: string;
+  temp_celsius: number;
+  hourly_burn: number;
+  burn_unit: string;
+  hours_to_empty: number;
+  suggested_sku: string;
 }
 
 export interface SupplierItem {
@@ -45,99 +67,212 @@ export interface StorePurchaseOrder {
   created_by: string;
 }
 
-const SEED_STORES: CymbalStore[] = [
+interface StoreSeed {
+  store_id: string;
+  name: string;
+  number: number;
+  manager: string;
+  budget: number;
+  mtd: number;
+  equipment: EquipmentStatus[];
+}
+
+const SEED_STORES_RAW: StoreSeed[] = [
   {
     store_id: "downtown-flagship",
     name: "Downtown Flagship",
-    city: "San Francisco, CA",
-    manager: "Sarah Chen",
-    status: "Attention Required",
+    number: 101,
+    manager: "Sarah Jenkins",
+    budget: 18500,
+    mtd: 8420.5,
+    equipment: [
+      { equipment_id: "EQ-101-ESP", name: "Espresso Machine", status: "OK", temp_celsius: 93.1, note: "Group head within spec" },
+      { equipment_id: "EQ-101-GRN", name: "Espresso Grinder", status: "WARNING", temp_celsius: 41.5, note: "Burr temperature drift +4 C" },
+      { equipment_id: "EQ-101-FRG", name: "Milk Fridge", status: "OK", temp_celsius: 3.8, note: "Cold chain intact" },
+    ],
   },
   {
     store_id: "sfo-terminal-2",
     name: "SFO Terminal 2",
-    city: "San Francisco, CA",
-    manager: "Alex Kim",
-    status: "Attention Required",
+    number: 102,
+    manager: "Alex Rivera",
+    budget: 22000,
+    mtd: 12650,
+    equipment: [
+      { equipment_id: "EQ-102-ESP", name: "Espresso Machine", status: "OK", temp_celsius: 92.8, note: "Group head within spec" },
+      { equipment_id: "EQ-102-GRN", name: "Espresso Grinder", status: "OK", temp_celsius: 37.2, note: "Nominal" },
+      { equipment_id: "EQ-102-FRG", name: "Milk Fridge", status: "OK", temp_celsius: 3.6, note: "Cold chain intact" },
+    ],
+  },
+  {
+    store_id: "financial-district",
+    name: "Financial District",
+    number: 103,
+    manager: "Marcus Chen",
+    budget: 15000,
+    mtd: 6890,
+    equipment: [
+      { equipment_id: "EQ-103-ESP", name: "Espresso Machine", status: "OK", temp_celsius: 93.4, note: "Group head within spec" },
+      { equipment_id: "EQ-103-GRN", name: "Espresso Grinder", status: "OK", temp_celsius: 36.8, note: "Nominal" },
+      { equipment_id: "EQ-103-FRG", name: "Milk Fridge", status: "OK", temp_celsius: 3.5, note: "Cold chain intact" },
+    ],
   },
   {
     store_id: "mission-roastery",
-    name: "Mission Roastery",
-    city: "San Francisco, CA",
-    manager: "Jordan Patel",
-    status: "Operational",
+    name: "Mission District Roastery",
+    number: 104,
+    manager: "Elena Rostova",
+    budget: 25000,
+    mtd: 14120,
+    equipment: [
+      { equipment_id: "EQ-104-ROS", name: "Drum Roaster", status: "OK", temp_celsius: 201.0, note: "Profile nominal" },
+      { equipment_id: "EQ-104-ESP", name: "Espresso Machine", status: "OK", temp_celsius: 93.0, note: "Group head within spec" },
+      { equipment_id: "EQ-104-FRG", name: "Milk Fridge", status: "OK", temp_celsius: 3.7, note: "Cold chain intact" },
+    ],
   },
   {
-    store_id: "airport-express",
-    name: "Airport Express",
-    city: "Oakland, CA",
-    manager: "Maya Lin",
-    status: "Operational",
+    store_id: "union-square",
+    name: "Union Square Cafe",
+    number: 105,
+    manager: "David Vance",
+    budget: 17500,
+    mtd: 7940,
+    equipment: [
+      { equipment_id: "EQ-105-ESP", name: "Espresso Machine", status: "OK", temp_celsius: 92.9, note: "Group head within spec" },
+      { equipment_id: "EQ-105-GRN", name: "Espresso Grinder", status: "OK", temp_celsius: 37.0, note: "Nominal" },
+      { equipment_id: "EQ-105-FRG", name: "Milk Fridge", status: "OK", temp_celsius: 3.9, note: "Cold chain intact" },
+    ],
   },
 ];
 
-const SEED_INVENTORY: StoreBinTelemetry[] = [
-  {
-    bin_id: "BIN-DT-01",
-    store_id: "downtown-flagship",
-    store_name: "Downtown Flagship",
-    item_name: "Barista Oat Milk",
-    category: "Milk",
-    level_percent: 6.2,
-    status: "CRITICAL",
-    unit_summary: "1.2 L remaining (threshold 15%)",
-  },
-  {
-    bin_id: "BIN-DT-02",
-    store_id: "downtown-flagship",
-    store_name: "Downtown Flagship",
-    item_name: "Signature Espresso Beans",
-    category: "Beans",
-    level_percent: 14.7,
-    status: "CRITICAL",
-    unit_summary: "2.9 kg remaining (threshold 15%)",
-  },
-  {
-    bin_id: "BIN-SFO-01",
-    store_id: "sfo-terminal-2",
-    store_name: "SFO Terminal 2",
-    item_name: "Organic Dark Roast Beans",
-    category: "Beans",
-    level_percent: 14.1,
-    status: "CRITICAL",
-    unit_summary: "2.8 kg remaining (threshold 15%)",
-  },
-  {
-    bin_id: "BIN-DT-03",
-    store_id: "downtown-flagship",
-    store_name: "Downtown Flagship",
-    item_name: "Compostable Single-Serve Pods",
-    category: "Packaging",
-    level_percent: 23.0,
-    status: "WARNING",
-    unit_summary: "115 pods remaining (threshold 25%)",
-  },
-  {
-    bin_id: "BIN-MR-01",
-    store_id: "mission-roastery",
-    store_name: "Mission Roastery",
-    item_name: "Whole Milk Reserve",
-    category: "Milk",
-    level_percent: 88.5,
-    status: "HEALTHY",
-    unit_summary: "17.7 L remaining",
-  },
-  {
-    bin_id: "BIN-AE-01",
-    store_id: "airport-express",
-    store_name: "Airport Express",
-    item_name: "12-oz RTD Cold Brew Cans",
-    category: "Packaging",
-    level_percent: 76.0,
-    status: "HEALTHY",
-    unit_summary: "182 cans remaining",
-  },
-];
+interface ItemSpec {
+  key: string;
+  name: string;
+  category: "Beans" | "Milk" | "Packaging";
+  capacity: number;
+  unit: string;
+  burn: number; // units per hour
+  base_temp: number;
+  sku: string;
+}
+
+const ITEM_CATALOG: Record<string, ItemSpec> = {
+  oat: { key: "oat", name: "Barista Oat Milk", category: "Milk", capacity: 20, unit: "L", burn: 2.1, base_temp: 3.8, sku: "SUP-MILK-OAT-20L" },
+  whole: { key: "whole", name: "Organic Whole Milk", category: "Milk", capacity: 25, unit: "L", burn: 2.5, base_temp: 3.5, sku: "SUP-MILK-OAT-20L" },
+  espresso: { key: "espresso", name: "Signature Espresso Beans", category: "Beans", capacity: 20, unit: "kg", burn: 1.8, base_temp: 22.0, sku: "SUP-BEAN-ESP-10KG" },
+  dark: { key: "dark", name: "Organic Dark Roast Beans", category: "Beans", capacity: 20, unit: "kg", burn: 1.2, base_temp: 21.5, sku: "SUP-BEAN-DRK-10KG" },
+  pods: { key: "pods", name: "Compostable Single-Serve Pods", category: "Packaging", capacity: 500, unit: "pods", burn: 6, base_temp: 20.0, sku: "SUP-PKG-POD-500" },
+};
+
+// [item, level%, temp override]
+const BIN_LAYOUT: Record<string, Array<[string, number, number?]>> = {
+  "downtown-flagship": [
+    ["oat", 6.2, 4.1],
+    ["espresso", 14.7],
+    ["pods", 23.0],
+    ["dark", 82.0],
+    ["whole", 71.4],
+  ],
+  "sfo-terminal-2": [
+    ["dark", 14.1],
+    ["oat", 52.3],
+    ["espresso", 61.0],
+    ["pods", 44.0],
+  ],
+  "financial-district": [
+    ["espresso", 68.5],
+    ["oat", 74.0],
+    ["whole", 83.2],
+    ["pods", 59.0],
+  ],
+  "mission-roastery": [
+    ["whole", 88.5],
+    ["dark", 91.0],
+    ["espresso", 77.2],
+    ["pods", 66.0],
+  ],
+  "union-square": [
+    ["oat", 63.8],
+    ["espresso", 54.1],
+    ["dark", 70.6],
+    ["pods", 48.0],
+  ],
+};
+
+const BIN_PREFIX: Record<string, string> = {
+  "downtown-flagship": "DT",
+  "sfo-terminal-2": "SFO",
+  "financial-district": "FD",
+  "mission-roastery": "MR",
+  "union-square": "US",
+};
+
+function binStatus(level: number, category: string): StoreBinTelemetry["status"] {
+  if (level <= 15) return "CRITICAL";
+  if (level <= (category === "Packaging" ? 25 : 30)) return "WARNING";
+  return "HEALTHY";
+}
+
+function fmtQty(n: number): string {
+  return Number.isInteger(n) ? String(n) : n.toFixed(1);
+}
+
+function buildInventory(): StoreBinTelemetry[] {
+  const out: StoreBinTelemetry[] = [];
+  for (const store of SEED_STORES_RAW) {
+    const layout = BIN_LAYOUT[store.store_id] ?? [];
+    layout.forEach(([itemKey, level, tempOverride], idx) => {
+      const spec = ITEM_CATALOG[itemKey];
+      const status = binStatus(level, spec.category);
+      const remaining = spec.unit === "pods" ? Math.round((level / 100) * spec.capacity) : Math.round(((level / 100) * spec.capacity) * 10) / 10;
+      const threshold = status === "CRITICAL" ? 15 : spec.category === "Packaging" ? 25 : 30;
+      const unit_summary =
+        status === "HEALTHY"
+          ? `${fmtQty(remaining)} ${spec.unit} remaining`
+          : `${fmtQty(remaining)} ${spec.unit} remaining (threshold ${threshold}%)`;
+      out.push({
+        bin_id: `BIN-${BIN_PREFIX[store.store_id]}-${String(idx + 1).padStart(2, "0")}`,
+        store_id: store.store_id,
+        store_name: store.name,
+        item_name: spec.name,
+        category: spec.category,
+        level_percent: level,
+        status,
+        unit_summary,
+        temp_celsius: tempOverride ?? spec.base_temp,
+        hourly_burn: spec.burn,
+        burn_unit: spec.unit,
+        hours_to_empty: Math.round((remaining / spec.burn) * 10) / 10,
+        suggested_sku: spec.sku,
+      });
+    });
+  }
+  return out;
+}
+
+const SEED_INVENTORY: StoreBinTelemetry[] = buildInventory();
+
+function buildStores(): CymbalStore[] {
+  return SEED_STORES_RAW.map((s) => {
+    const bins = SEED_INVENTORY.filter((b) => b.store_id === s.store_id);
+    const attention =
+      bins.some((b) => b.status !== "HEALTHY") ||
+      s.equipment.some((e) => e.status !== "OK");
+    return {
+      store_id: s.store_id,
+      name: s.name,
+      city: "San Francisco, CA",
+      manager: s.manager,
+      status: attention ? "Attention Required" : "Operational",
+      store_number: s.number,
+      monthly_budget_usd: s.budget,
+      mtd_spend_usd: s.mtd,
+      equipment: s.equipment,
+    };
+  });
+}
+
+const SEED_STORES: CymbalStore[] = buildStores();
 
 const SEED_SUPPLIERS: SupplierItem[] = [
   {
