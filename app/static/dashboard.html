@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cymbal Coffee Roasters — Backend Simulator & Demo Launcher</title>
+  <title>Cymbal Coffee Roasters — Unified Demo Launcher Hub</title>
   <style>
-    :root {
+    :root, [data-theme="dark"] {
       --bg: #0b1117;
       --surface: #111923;
       --surface-muted: #17222f;
@@ -20,22 +20,37 @@
       --radius: 12px;
     }
 
+    [data-theme="light"] {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-muted: #f1f5f9;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #059669;
+      --accent-hover: #047857;
+      --warn: #d97706;
+      --danger: #dc2626;
+      --blue: #2563eb;
+    }
+
     * { box-sizing: border-box; }
 
     body {
       margin: 0;
       min-height: 100vh;
       font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: radial-gradient(circle at top right, #132234 0%, var(--bg) 60%);
+      background: var(--bg);
       color: var(--text);
       display: flex;
       justify-content: center;
-      padding: 36px 18px;
+      padding: 32px 18px;
+      transition: background 0.15s ease, color 0.15s ease;
     }
 
     .shell {
       width: 100%;
-      max-width: 780px;
+      max-width: 960px;
       display: flex;
       flex-direction: column;
       gap: 18px;
@@ -58,16 +73,15 @@
       margin-bottom: 4px;
     }
 
-    h1 {
-      margin: 0;
-      font-size: 22px;
-      font-weight: 700;
-    }
+    h1 { margin: 0; font-size: 22px; font-weight: 700; }
+    h2 { margin: 0 0 10px; font-size: 15px; font-weight: 700; }
+    .subtitle { margin: 4px 0 0; font-size: 13.5px; color: var(--muted); }
 
-    .subtitle {
-      margin: 4px 0 0;
-      font-size: 13.5px;
-      color: var(--muted);
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
     }
 
     .status-pill {
@@ -82,294 +96,318 @@
       background: var(--surface);
     }
 
-    .status-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 999px;
-      background: var(--muted);
-    }
-
-    .status-pill.is-active {
-      border-color: rgba(16, 185, 129, 0.5);
-      background: rgba(16, 185, 129, 0.12);
-      color: #6ee7b7;
-    }
-
-    .status-pill.is-active .status-dot {
-      background: var(--accent);
-      box-shadow: 0 0 8px var(--accent);
-    }
+    .status-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--muted); }
+    .status-dot.active { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+    .status-dot.paused { background: var(--warn); }
 
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 20px;
-      display: flex;
-      flex-direction: column;
+      padding: 18px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
       gap: 14px;
     }
 
-    .card-title {
-      margin: 0;
-      font-size: 15px;
-      font-weight: 700;
-    }
-
-    .card-desc {
-      margin: 0;
-      font-size: 13px;
-      color: var(--muted);
-      line-height: 1.5;
-    }
-
-    .btn-row {
+    .launch-card {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
       display: flex;
-      flex-wrap: wrap;
+      flex-direction: column;
+      justify-content: space-between;
       gap: 10px;
     }
 
-    button, .cta-link {
+    .launch-title { font-size: 14.5px; font-weight: 700; }
+    .launch-desc { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+    .link-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    a.btn, button.btn {
       display: inline-flex;
       align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 10px 16px;
+      gap: 6px;
+      padding: 7px 12px;
       border-radius: 8px;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 600;
-      border: 1px solid var(--border);
-      background: var(--surface-muted);
-      color: var(--text);
-      cursor: pointer;
       text-decoration: none;
-      transition: background 0.15s ease, border-color 0.15s ease;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
     }
 
-    button:hover, .cta-link:hover {
-      border-color: #3b4f68;
-      background: #1d2b3c;
-    }
-
-    button.primary, .cta-link.primary {
+    a.btn-primary, button.btn-primary {
       background: var(--accent);
       border-color: var(--accent);
-      color: #052e16;
+      color: #ffffff;
     }
 
-    button.primary:hover, .cta-link.primary:hover {
-      background: var(--accent-hover);
-    }
+    a.btn-primary:hover, button.btn-primary:hover { background: var(--accent-hover); }
+    button.btn:hover, a.btn:hover { border-color: var(--accent); }
 
-    button.warn {
-      border-color: rgba(239, 68, 68, 0.45);
-      background: rgba(239, 68, 68, 0.12);
-      color: #fca5a5;
-    }
-
-    .prompts {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 10px;
-    }
-
-    .prompt-chip {
-      text-align: left;
-      padding: 10px 12px;
-      border-radius: 8px;
+    .prompt-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .tab-btn {
+      padding: 6px 12px;
+      border-radius: 999px;
       border: 1px solid var(--border);
       background: var(--surface-muted);
+      color: var(--muted);
       font-size: 12.5px;
-      line-height: 1.4;
-      color: var(--text);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
     }
 
-    .prompt-chip span {
-      display: block;
-      font-size: 11px;
-      color: var(--accent);
-      font-weight: 700;
-      margin-bottom: 4px;
-      text-transform: uppercase;
+    .prompt-list { display: flex; flex-direction: column; gap: 8px; }
+    .prompt-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
     }
+    .prompt-label { font-size: 11.5px; font-weight: 700; color: var(--accent); margin-bottom: 2px; }
+    .prompt-text { font-size: 13px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 
-    .toast {
-      min-height: 20px;
-      font-size: 12.5px;
-      color: #6ee7b7;
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
     }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .muted-note { font-size: 12px; color: var(--muted); }
   </style>
 </head>
 <body>
   <main class="shell">
     <header class="header">
       <div>
-        <div class="brand-kicker">Cymbal Coffee Roasters · Agent Backend</div>
-        <h1>Backend Simulator &amp; Demo Launcher</h1>
-        <p class="subtitle">
-          Telemetry, charts, purchase orders, and compliance reviews now render directly in Gemini Enterprise Chat via A2UI Material Cards and Focused MCP App Cards.
-        </p>
+        <div class="brand-kicker">Cymbal Coffee Roasters · 650+ Shops · 12 Regional Hubs · 4 Regions</div>
+        <h1>Unified Gemini Enterprise Demo Launcher</h1>
+        <p class="subtitle">Backend auto-wakes on chat and spins down after 15 min idle. Launch any UI, script, or copy-paste prompt below.</p>
       </div>
-      <div id="sim-status" class="status-pill">
-        <span class="status-dot"></span>
-        <span id="sim-status-text">Standby (Idle)</span>
+      <div class="header-actions">
+        <button id="themeToggleBtn" class="btn" type="button" onclick="toggleTheme()">Light Mode</button>
+        <div class="status-pill">
+          <span id="statusDot" class="status-dot"></span>
+          <span id="statusLabel">Checking status...</span>
+        </div>
       </div>
     </header>
 
     <section class="card">
-      <h2 class="card-title">1. Backend Session Control</h2>
-      <p class="card-desc">
-        Start the 60-minute synthetic telemetry session before running live prompts in Gemini Enterprise Chat, or stop it to return to idle standby.
-      </p>
-      <div class="btn-row">
-        <button id="btn-start" class="primary" type="button">Wake Up Demo (60m)</button>
-        <button id="btn-stop" type="button">Stop Session</button>
+      <h2>1. Launch Demo UIs, Scripts & Repository</h2>
+      <div class="grid-2">
+        <article class="launch-card">
+          <div>
+            <div class="launch-title">Act 1: Procurement & Operations Agent (A2A / A2UI)</div>
+            <p class="launch-desc">Live 12-hub IoT telemetry, 6-month historical spend, Canvas Command Center, and 5 Coffee-as-a-Service business cards.</p>
+          </div>
+          <div class="link-row">
+            <a class="btn btn-primary" href="https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229/r/agent/12250896375263118891" target="_blank" rel="noopener">Open Agent Chat</a>
+            <a class="btn" href="https://github.com/tridorian/cymbal-coffee-procurement-agent/blob/main/DEMO_SCRIPT.md" target="_blank" rel="noopener">Act 1 Script</a>
+          </div>
+        </article>
+
+        <article class="launch-card">
+          <div>
+            <div class="launch-title">Act 2: Compliance & Operations Workbench (MCP App)</div>
+            <p class="launch-desc">21 composable MCP tools: CSOP-3510 redlines, Equipment SOP lookups (CSOP-3010/3549/CGMP-2135), `.docx` export, and A2UI v1.0 over MCP.</p>
+          </div>
+          <div class="link-row">
+            <a class="btn btn-primary" href="https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229?hl=en_US" target="_blank" rel="noopener">Open App Home</a>
+            <a class="btn" href="https://github.com/tridorian/cymbal-coffee-procurement-agent/blob/main/docs/COMPLIANCE_DEMO_SCRIPT.md" target="_blank" rel="noopener">Act 2 Script</a>
+          </div>
+        </article>
+
+        <article class="launch-card">
+          <div>
+            <div class="launch-title">GE Skills & Skills Over MCP (Miss -&gt; Patch -&gt; Re-run)</div>
+            <p class="launch-desc">Uploadable `skills/*/SKILL.md` playbooks plus live `update_cymbal_skill` patching with zero redeploy.</p>
+          </div>
+          <div class="link-row">
+            <a class="btn btn-primary" href="https://console.cloud.google.com/gemini-enterprise/locations/global/engines/cymbal-coffee-ge_1795523894616/agentic/agents?project=gemini-ent-playground" target="_blank" rel="noopener">GE Agents Console</a>
+            <a class="btn" href="https://github.com/tridorian/cymbal-coffee-procurement-agent/blob/main/docs/SKILLS_DEMO_GUIDE.md" target="_blank" rel="noopener">Skills Guide</a>
+            <a class="btn" href="https://github.com/tridorian/cymbal-coffee-procurement-agent/tree/main/skills" target="_blank" rel="noopener">skills/</a>
+          </div>
+        </article>
+
+        <article class="launch-card">
+          <div>
+            <div class="launch-title">Repository, API Endpoints & Roadmap</div>
+            <p class="launch-desc">Shared REST `/api/operations/*` & ADK tools reusable across Workflow Builder steps and future agents.</p>
+          </div>
+          <div class="link-row">
+            <a class="btn btn-primary" href="https://github.com/tridorian/cymbal-coffee-procurement-agent" target="_blank" rel="noopener">GitHub Repo</a>
+            <a class="btn" href="https://github.com/tridorian/cymbal-coffee-procurement-agent/blob/main/README.md" target="_blank" rel="noopener">README</a>
+            <a class="btn" href="https://github.com/tridorian/cymbal-coffee-procurement-agent/blob/main/TODO.md" target="_blank" rel="noopener">TODO</a>
+          </div>
+        </article>
       </div>
     </section>
 
     <section class="card">
-      <h2 class="card-title">2. Demo Scenario Triggers</h2>
-      <p class="card-desc">
-        Inject deterministic stockout events into the backend database, then inspect them live inside Gemini Enterprise Chat.
-      </p>
-      <div class="btn-row">
-        <button id="btn-oat" class="warn" type="button">Trigger Oat Milk Stockout (6.2%)</button>
-        <button id="btn-roast" class="warn" type="button">Trigger Dark Roast Low (14.1%)</button>
-        <button id="btn-reset" type="button">Reset Baseline</button>
+      <h2>2. One-Click Copy-Paste Demo Prompts</h2>
+      <div class="prompt-tabs">
+        <button class="tab-btn active" type="button" onclick="selectTab('act1', this)">Act 1: Fleet &amp; Business Cards</button>
+        <button class="tab-btn" type="button" onclick="selectTab('act2', this)">Act 2: Compliance &amp; Equipment SOPs</button>
+        <button class="tab-btn" type="button" onclick="selectTab('skills', this)">Live Skills (Miss -&gt; Patch)</button>
       </div>
-      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+      <div id="promptList" class="prompt-list"></div>
     </section>
 
     <section class="card">
-      <h2 class="card-title">3. Launch Gemini Enterprise Chat</h2>
-      <p class="card-desc">
-        All store telemetry meters, Vega-Lite charts, expedited POs, and SOP clause redlines open interactively inside chat.
-      </p>
-      <div class="btn-row">
-        <a
-          class="cta-link primary"
-          href="https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229?hl=en_US"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Open in Gemini Enterprise Chat
-        </a>
-      </div>
-      <div class="prompts">
-        <button class="prompt-chip" type="button" data-prompt="Check current store inventory telemetry and flag any critical stockouts.">
-          <span>A2UI Telemetry Card</span>
-          "Check current store inventory telemetry and flag any critical stockouts."
-        </button>
-        <button class="prompt-chip" type="button" data-prompt="Open SOP CSOP-3510 clause 4.4 for review and propose a redline.">
-          <span>Focused MCP Card</span>
-          "Open SOP CSOP-3510 clause 4.4 for review and propose a redline."
-        </button>
+      <div class="controls-row">
+        <div>
+          <h2>3. Optional Presenter Controls</h2>
+          <div class="muted-note">Live coffee-sales sim auto-wakes on chat and spins down after 15 min idle. Use these only to pause or seed a crisis manually.</div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" type="button" onclick="startDemoSession()">Wake / Resume Sim</button>
+          <button class="btn" type="button" onclick="stopDemoSession()">Pause Sim</button>
+          <button class="btn" type="button" onclick="triggerCrisis()">Trigger 12% SF Crisis</button>
+          <button class="btn" type="button" onclick="resetDemo()">Reset Demo Data</button>
+        </div>
       </div>
     </section>
   </main>
 
   <script>
-    const statusPill = document.getElementById('sim-status');
-    const statusText = document.getElementById('sim-status-text');
-    const toast = document.getElementById('toast');
+    const PROMPTS = {
+      act1: [
+        { label: "Executive Morning Brief (4 Regions + 6-Mo History)", text: "Show executive morning brief" },
+        { label: "Live Fleet Command Center (Canvas Side Panel)", text: "Open the full fleet command center" },
+        { label: "Fleet Inventory (12 Hubs / 4 Regions)", text: "Check current bean and milk inventory telemetry across all stores" },
+        { label: "Store Onboarding & SOP Gates", text: "Show store onboarding pipeline" },
+        { label: "Supplier SLA & Expedite Margin Impact", text: "Show supplier SLA and margin impact" },
+        { label: "Preventive Maintenance & Equipment SOPs", text: "Show preventive maintenance queue" },
+        { label: "Subscription Renewal & Churn Risk", text: "Show subscription renewal and churn risk" },
+        { label: "Switch Color Theme (Light / Dark Mode)", text: "Switch to light mode" }
+      ],
+      act2: [
+        { label: "Compliance Review Queue (CSOP-3510)", text: "List the open compliance review queue for CSOP-3510" },
+        { label: "Equipment SOP Lookup (Grinder PM-102)", text: "Check equipment safety SOP CSOP-3010-4.3 for grinder burr jam" },
+        { label: "Onboarding Equipment Compliance Check", text: "Check onboarding equipment compliance for Toronto Harbourfront (#204)" },
+        { label: "Export Recompiled Controlled .docx", text: "Export recompiled docx for CSOP-3510" }
+      ],
+      skills: [
+        { label: "1. List Live Cymbal Skills over MCP", text: "List Cymbal skills over MCP" },
+        { label: "2. Patch Skill After Agent Miss (v1.0 -> v1.1)", text: "Update cymbal-equipment-sop-triage skill to require CSOP-3010-4.3 power lockout verification before clearing PM-102 grinder jam" },
+        { label: "3. Re-read Patched Skill & Triage PM-102", text: "Read cymbal-equipment-sop-triage skill and triage PM-102 at NYC SoHo" }
+      ]
+    };
 
-    function showToast(msg) {
-      toast.textContent = msg;
+    let currentTab = "act1";
+    let pollTimer = null;
+
+    function toggleTheme() {
+      const root = document.documentElement;
+      const next = root.getAttribute("data-theme") === "light" ? "dark" : "light";
+      root.setAttribute("data-theme", next);
+      document.getElementById("themeToggleBtn").textContent = next === "light" ? "Dark Mode" : "Light Mode";
     }
 
-    async function refreshStatus() {
+    function selectTab(tab, el) {
+      currentTab = tab;
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+      if (el) el.classList.add("active");
+      renderPrompts();
+    }
+
+    function renderPrompts() {
+      const root = document.getElementById("promptList");
+      root.innerHTML = "";
+      for (const item of PROMPTS[currentTab]) {
+        const row = document.createElement("div");
+        row.className = "prompt-item";
+        row.innerHTML = `<div><div class="prompt-label">${item.label}</div><div class="prompt-text">${item.text}</div></div>`;
+        const btn = document.createElement("button");
+        btn.className = "btn";
+        btn.type = "button";
+        btn.textContent = "Copy";
+        btn.onclick = async () => {
+          await navigator.clipboard.writeText(item.text);
+          btn.textContent = "Copied!";
+          setTimeout(() => { btn.textContent = "Copy"; }, 1200);
+        };
+        row.appendChild(btn);
+        root.appendChild(row);
+      }
+    }
+
+    async function fetchTelemetry() {
       try {
-        const res = await fetch('/api/dashboard/data');
-        if (!res.ok) return;
+        const res = await fetch("/api/dashboard/data");
+        if (!res.ok) throw new Error("status");
         const data = await res.json();
         const sim = data.simulation || {};
+        const dot = document.getElementById("statusDot");
+        const lbl = document.getElementById("statusLabel");
         if (sim.is_active) {
-          statusPill.classList.add('is-active');
-          const mins = sim.remaining_minutes ?? sim.duration_minutes ?? 60;
-          statusText.textContent = `Active (${mins}m remaining)`;
+          dot.className = "status-dot active";
+          lbl.textContent = `Sim Live (${sim.total_orders_processed || 0} orders)`;
+        } else if (sim.manually_paused) {
+          dot.className = "status-dot paused";
+          lbl.textContent = "Sim Paused";
         } else {
-          statusPill.classList.remove('is-active');
-          statusText.textContent = 'Standby (Idle)';
+          dot.className = "status-dot";
+          lbl.textContent = "Standby (auto-wakes on chat)";
         }
       } catch {
-        // Ignore transient status fetch errors
+        document.getElementById("statusLabel").textContent = "Standby";
       }
     }
 
     async function startDemoSession() {
-      const res = await fetch('/api/dashboard/simulation/start', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ duration_minutes: 60 })
-      });
-      if (res.ok) {
-        showToast('Backend session started for 60 minutes.');
-        await refreshStatus();
-      }
+      await fetch("/api/dashboard/simulation/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ duration_minutes: 60 }) });
+      await fetchTelemetry();
     }
-
-    document.getElementById('btn-start').addEventListener('click', startDemoSession);
 
     async function stopDemoSession() {
-      const res = await fetch('/api/dashboard/simulation/stop', { method: 'POST' });
-      if (res.ok) {
-        showToast('Backend session stopped.');
-        await refreshStatus();
-      }
+      await fetch("/api/dashboard/simulation/stop", { method: "POST" });
+      await fetchTelemetry();
     }
 
-    document.getElementById('btn-stop').addEventListener('click', stopDemoSession);
+    async function triggerCrisis() {
+      await fetch("/api/dashboard/simulate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ store_id: "downtown-flagship", item_key: "dark-roast-beans", level_percent: 12.0 }) });
+      await fetchTelemetry();
+    }
 
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        void refreshStatus();
-      }
+    async function resetDemo() {
+      await fetch("/api/dashboard/reset", { method: "POST" });
+      await fetchTelemetry();
+    }
+
+    function startPolling() {
+      if (pollTimer) return;
+      pollTimer = setInterval(() => {
+        if (!document.hidden) fetchTelemetry();
+      }, 15000);
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) fetchTelemetry();
     });
 
-    document.getElementById('btn-oat').addEventListener('click', async () => {
-      const res = await fetch('/api/dashboard/simulate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          store_id: 'downtown-flagship',
-          item_key: 'barista-oat-milk',
-          level_percent: 6.2
-        })
-      });
-      if (res.ok) showToast('Triggered Barista Oat Milk stockout (6.2%) at Downtown Flagship.');
-    });
-
-    document.getElementById('btn-roast').addEventListener('click', async () => {
-      const res = await fetch('/api/dashboard/simulate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          store_id: 'airport-express',
-          item_key: 'dark-roast-beans',
-          level_percent: 14.1
-        })
-      });
-      if (res.ok) showToast('Triggered Organic Dark Roast low stock (14.1%) at Airport Express.');
-    });
-
-    document.getElementById('btn-reset').addEventListener('click', async () => {
-      const res = await fetch('/api/dashboard/reset', { method: 'POST' });
-      if (res.ok) showToast('Baseline telemetry restored.');
-    });
-
-    document.querySelectorAll('.prompt-chip').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const txt = btn.getAttribute('data-prompt') || '';
-        try {
-          await navigator.clipboard.writeText(txt);
-          showToast('Copied starter prompt to clipboard.');
-        } catch {
-          showToast(txt);
-        }
-      });
-    });
-
-    refreshStatus();
+    renderPrompts();
+    fetchTelemetry();
+    startPolling();
   </script>
 </body>
 </html>

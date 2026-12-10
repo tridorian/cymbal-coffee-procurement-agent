@@ -259,6 +259,12 @@ export const TOOL_NAMES = {
   GET_STORE_INVENTORY_STATUS: "get_store_inventory_status",
   LOOKUP_SUPPLIER_CATALOG: "lookup_supplier_catalog",
   SUBMIT_STORE_PURCHASE_ORDER: "submit_store_purchase_order",
+  LOOKUP_EQUIPMENT_SOP: "lookup_equipment_sop",
+  GET_FLEET_OPERATIONS_BRIEF: "get_fleet_operations_brief",
+  CHECK_ONBOARDING_EQUIPMENT_COMPLIANCE: "check_onboarding_equipment_compliance",
+  LIST_CYMBAL_SKILLS: "list_cymbal_skills",
+  GET_CYMBAL_SKILL: "get_cymbal_skill",
+  UPDATE_CYMBAL_SKILL: "update_cymbal_skill",
 } as const;
 
 export type ToolName = (typeof TOOL_NAMES)[keyof typeof TOOL_NAMES];

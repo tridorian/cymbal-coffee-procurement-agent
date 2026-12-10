@@ -625,23 +625,55 @@ def build_v09_surface(
     ]
 
 
+def apply_vega_theme(spec: dict[str, Any], theme_mode: str = "dark") -> dict[str, Any]:
+    """Attach Light or Dark color tokens to a Vega-Lite spec so charts stay crisp."""
+    is_light = str(theme_mode).lower().strip() == "light"
+    ink = "#1F2937" if is_light else "#E8EAED"
+    grid = "#E5E7EB" if is_light else "#3C4043"
+    bg = "#FFFFFF" if is_light else "transparent"
+    themed = dict(spec)
+    cfg = dict(themed.get("config") or {})
+    cfg.update(
+        {
+            "background": bg,
+            "title": {"color": ink},
+            "axis": {"labelColor": ink, "titleColor": ink, "gridColor": grid, "domainColor": grid},
+            "legend": {"labelColor": ink, "titleColor": ink},
+            "view": {"stroke": "transparent"},
+        }
+    )
+    themed["config"] = cfg
+    return themed
+
+
 def assemble_surface(
     surface_id: str,
     components: list[dict[str, Any]],
     data: dict[str, Any] | None = None,
+    theme_mode: str | None = None,
 ) -> list[dict[str, Any]]:
     """Build the canonical 3-message v0.9 surface: create, components, data model.
 
     components must already contain an id == 'root' component. Visible
     strings are normalized to renderer-safe ASCII by normalize_a2ui_component.
     """
+    if theme_mode is None:
+        try:
+            from app.a2ui_data import get_theme_mode
+
+            theme_mode = get_theme_mode()
+        except Exception:
+            theme_mode = "dark"
+    is_light = str(theme_mode).lower().strip() == "light"
+    theme = dict(GE_THEME)
+    theme["primaryColor"] = "#00695C" if is_light else "#00897B"
     return [
         {
             "version": "v0.9",
             "createSurface": {
                 "surfaceId": surface_id,
                 "catalogId": A2UI_CATALOG_ID,
-                "theme": dict(GE_THEME),
+                "theme": theme,
             },
         },
         {

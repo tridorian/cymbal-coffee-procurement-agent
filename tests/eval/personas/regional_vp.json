@@ -41,7 +41,7 @@
         "fleet_inventory"
       ],
       "must_contain_text": [
-        "5 stores"
+        "12"
       ],
       "must_not_contain_text": [
         "CRITICAL",

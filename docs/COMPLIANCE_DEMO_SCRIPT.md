@@ -49,8 +49,9 @@ Open **Gemini Enterprise Console -> Apps -> `cymbal-coffee-ge_1795523894616` -> 
 
 After creating the Data Store:
 1. Open the Data Store -> **Actions** -> click **Reload custom actions**.
-2. Select all 15 tools and click **Enable actions**.
+2. Select all 21 tools and click **Enable actions** (including `lookup_equipment_sop`, `get_fleet_operations_brief`, `check_onboarding_equipment_compliance`, and `list_cymbal_skills` / `get_cymbal_skill` / `update_cymbal_skill`).
 3. Attach the Data Store under **Connected data stores** on `cymbal-coffee-ge_1795523894616`.
+4. *(Optional)* Upload `skills/*/SKILL.md` into Gemini Enterprise **Skills** — see [SKILLS_DEMO_GUIDE.md](SKILLS_DEMO_GUIDE.md) for the live **Miss -> Patch Skill -> Re-run** walkthrough.
 
 > **Focused Task Cards vs. Full Workbench:** Specific task tools (`open_sop_document`, `propose_clause_edit`, `list_review_queue`, `analyze_regulatory_impact`, `search_requirements_register`, `export_recompiled_docx`, and the 4 operations tools) open as compact single-task cards sized for inline chat reading, with a one-click **Open Full Workbench** button when broader context is needed.
 

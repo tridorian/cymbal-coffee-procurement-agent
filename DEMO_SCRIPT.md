@@ -2,7 +2,7 @@
 ## Act 1: Live Gemini Enterprise Demo & Presentation Script
 
 > **Two-Act Cymbal Coffee Roasters Story (Act 1 of 2):** Cymbal Coffee Roasters is a high-growth **"Coffee-as-a-Service"** provider supplying premium coffee, commercial equipment, and managed IoT inventory to **650+ independent and franchise coffee shops across North & South America**.
-> - **Act 1 (This Guide — Procurement & IoT Automation):** Shows how the agent closes the **Sense -> Stream -> Reason -> Replenish -> Order -> Notify** loop across 5 Bay Area flagship stores without adding procurement headcount.
+> - **Act 1 (This Guide — Procurement & IoT Automation):** Shows how the agent closes the **Sense -> Stream -> Reason -> Replenish -> Order -> Notify** loop across **12 monitored regional hubs in 4 regions** (`US West`, `Canada & Northeast`, `US Central`, `LATAM`) representing all **650+ shops**, with 6-month historical data, **auto-wake coffee-sales simulation (15-min idle spin-down)**, and a user-toggleable **Light / Dark Color Mode** without adding procurement headcount.
 > - **Act 2 ([docs/COMPLIANCE_DEMO_SCRIPT.md](docs/COMPLIANCE_DEMO_SCRIPT.md) — Governed Compliance & Operations Workbench):** Shows how the same company breaks manual Word SOPs and spreadsheets into a governed Clause DB with human-in-the-loop redlines, `CSOP-3510` / compostable-pod impact scans, and audit-ready `.docx` exports.
 
 ---
@@ -26,7 +26,7 @@
 - **Business Challenge:** Every new shop Cymbal onboards adds milk, bean, equipment, and supplier complexity. Manual inventory checks cause either **morning rush stockouts** or **cash tied up in over-ordering** — the classic "pilot trap" when teams can't scale headcount linearly.
 - **Cast in Live Chat:**
   - **Sarah Jenkins** — Store Manager, **Downtown Flagship (#101)** (needs 1-glance mobile answers and 1-tap replenishment during rush).
-  - **Regional Ops VP** — Oversees all **5 Bay Area flagship stores** (`#101` Downtown Flagship, `#102` SFO Terminal 2, `#103` Financial District, `#104` Mission District Roastery, `#105` Union Square Cafe) and monthly spend vs. budget.
+  - **Regional Ops VP** — Oversees **12 regional hubs across 4 regions** (`US West` `#101–#105`, `Canada & Northeast` Toronto `#201` / Montreal `#202` / NYC SoHo `#203`, `US Central` Chicago `#301` / Austin `#302`, `LATAM` Mexico City `#401` / Bogota `#402`), 6-month historical spend trends, supplier SLAs, store rollouts, and churn risk.
 
 ---
 
@@ -79,7 +79,13 @@ Open **[Gemini Enterprise Live Chat (`12250896375263118891`)](https://vertexaise
   Reorder 40 kg Dark Roast Beans rush for Downtown Flagship
   ```
 - **What Happens:** Opens/confirms the expedited Purchase Order (`PO-CYMBAL-xxxx`, idempotent so accidental double-clicks never duplicate orders), provides delivery tracking, and confirms store-manager notification before customers notice a shortage.
-- **Optional Quick Beats:** `"Compare MTD spend against monthly budget"` (`budget_spend` bar chart + store table) or `"Run equipment diagnostics across all stores"` (`equipment_diagnostic`).
+- **Optional Business Card Beats (All Connected to Live SQLite + Equipment SOPs):**
+  - `"Show executive morning brief"` (`exec_morning_brief` — 4-region rollup + 6-month historical trend + `⋮` submenu)
+  - `"Show store onboarding pipeline"` (`store_onboarding` — Toronto Harbourfront `#204`, Sao Paulo `#403`, Seattle `#106` with `CSOP-3120-5.2` & `CSOP-3030-3.4` QA gates)
+  - `"Show supplier SLA and margin impact"` (`supplier_sla` — SLA % vs 95% target + expedite surcharge table)
+  - `"Show preventive maintenance queue"` (`preventive_maintenance` — chiller/grinder/boiler drift, lost-cup revenue/day, 1-click tech dispatch + `CSOP-3010-4.3` / `CSOP-3549-4.3` / `CGMP-2135-6.1`)
+  - `"Show subscription renewal and churn risk"` (`subscription_churn` — 14-day consumption drop + overdue AR + 1-click CSM outreach)
+  - `"Switch to light mode"` / `"Switch to dark mode"` (or toggle in the `⋮` menu; **auto-wake coffee-sales sim** spins down automatically after 15 min idle, with Pause/Resume in `⋮`)
 
 #### Beat 4 — Executive Zoom-Out (`Canvas` Side Panel — Live Fleet Command Center)
 - **Prompt:**
@@ -87,16 +93,16 @@ Open **[Gemini Enterprise Live Chat (`12250896375263118891`)](https://vertexaise
   Open the full fleet command center
   ```
 - **What Happens:** Opens the persistent **Live Fleet Command Center** in Gemini Enterprise's right-hand **`Canvas` side panel** (built with native Material 3 + `VegaChart` so it inherits dark/light mode automatically):
-  - **KPI Strip:** Critical, Low, Healthy bins, and MTD Spend (`$50,020 (51%)`).
-  - **4 Tabs:** **Overview** (5-store circular gauges + grouped Beans vs. Milk `VegaChart` + lowest-bin table), **Cold Chain** (`5.0 C` limit bars + equipment anomalies), **Spend** (MTD vs. Budget chart + store table), and **PO Log** (including the PO you just placed in Beat 3!).
-- **Talking Point:** *"Single-task questions stay inline in chat; when the Regional VP wants to zoom out across all five stores while keeping the conversation going, the Live Fleet Command Center docks right beside chat."*
+  - **KPI Strip:** Critical, Low, Healthy bins (`108` total across `12` hubs), and Fleet MTD Spend.
+  - **4 Tabs:** **Overview** (top 6 lowest-hub gauges with `%` + GE-safe horizontal `VegaChart` + lowest-bin table), **Cold Chain** (`5.0 C` limit bars + equipment anomalies), **Spend** (4-region MTD vs. Budget chart + regional table), and **PO Log** (including the PO you just placed in Beat 3!).
+- **Talking Point:** *"Single-task questions stay inline in chat; when the Regional VP wants to zoom out across all 4 regions and 12 hubs (in Light or Dark mode) while keeping the conversation going, the Live Fleet Command Center docks right beside chat."*
 
-#### Beat 5 — Bridge to Act 2 (Governance & Compliance Handoff)
+#### Beat 5 — Bridge to Act 2 & Skills Over MCP (Equipment SOPs + Governance)
 - **Prompt:**
   ```text
-  Check CSOP-3510 compostable pod packaging compliance before we expand club-store distribution.
+  Check CSOP-3010-4.3 grinder safety and CSOP-3510 compostable pod compliance before we expand.
   ```
-- **What Happens:** Renders the **Compliance Hand-Off** A2UI card explaining that SOP redlines, partner document impacts, and `.docx` audit trails live in **Act 2: Compliance & Packaging Workbench (`docs/COMPLIANCE_DEMO_SCRIPT.md`)**.
+- **What Happens:** Renders the **Compliance Hand-Off** A2UI card linking directly to **Act 2: Compliance & Operations Workbench (`docs/COMPLIANCE_DEMO_SCRIPT.md`)** and the **Live Skills Demo (`docs/SKILLS_DEMO_GUIDE.md`)**, where 21 composable MCP tools handle Equipment SOP checks, live Skill patching, and `.docx` audit trails.
 
 ---
 

@@ -29,16 +29,20 @@ import time
 from typing import Any
 
 from app.a2ui_cockpit import build_fleet_canvas_cockpit_card
-from app.a2ui_config import _ascii_text, assemble_surface
+from app.a2ui_config import _ascii_text, apply_vega_theme, assemble_surface
 from app.a2ui_data import (
     CATEGORY_LABELS,
     build_snapshot,
     find_bin,
+    find_region,
     find_store,
+    get_monthly_spend_history,
+    get_theme_mode,
     lowest_bin,
     money,
     money0,
     po_total,
+    set_theme_mode,
 )
 
 logger = logging.getLogger(__name__)
@@ -156,7 +160,7 @@ class _Surface:
 
     def vega(self, cid: str, spec: dict[str, Any], height: int = 240) -> str:
         key = f"/charts/{cid}"
-        self.data.setdefault("charts", {})[cid] = spec
+        self.data.setdefault("charts", {})[cid] = apply_vega_theme(spec, get_theme_mode())
         return self.add(cid, "VegaChart", height=height, spec={"path": key})
 
     def messages(self) -> list[dict[str, Any]]:
@@ -344,45 +348,103 @@ def _rows_tab(s: _Surface, prefix: str, rows: list[dict[str, Any]], empty: str) 
     return s.col(prefix, ids)
 
 
+def _add_fleet_menu(
+    s: _Surface,
+    snap: dict[str, Any],
+    *,
+    theme_mode: str = "dark",
+    include_stores: bool = False,
+) -> str:
+    """Attach the shared quick-switch MaterialMenu (including Light/Dark & Sim toggle)."""
+    s.data["menuChoice"] = ""
+    sim = snap.get("simulation") or {}
+    sim_paused = bool(sim.get("manually_paused"))
+    options: list[dict[str, str]] = [
+        {"label": "Switch to Dark mode" if theme_mode == "light" else "Switch to Light mode", "value": "toggle_theme"},
+        {"label": "Executive Morning Brief", "value": "morning_brief"},
+        {"label": "Fleet Inventory", "value": "fleet"},
+        {"label": "Command Center", "value": "cockpit"},
+        {"label": "Spend vs Budget", "value": "budget"},
+        {"label": "Store Onboarding", "value": "onboarding"},
+        {"label": "Supplier SLA & Margin", "value": "supplier_sla"},
+        {"label": "Preventive Maintenance", "value": "maintenance"},
+        {"label": "Subscription Churn Risk", "value": "churn"},
+        {"label": "Equipment SOPs (Compliance)", "value": "compliance_sops"},
+        {"label": "Resume Live Sim" if sim_paused else "Pause Live Sim", "value": "toggle_sim"},
+        {"label": "What can you do?", "value": "help"},
+    ]
+    if include_stores:
+        options = [
+            options[0],
+            {"label": "All stores", "value": "store:all"},
+            *[{"label": _short(st["name"], 26), "value": f"store:{st['store_id']}"} for st in snap["stores"][:6]],
+            *options[1:],
+        ]
+    return s.add(
+        "fleet_menu",
+        "MaterialMenu",
+        icon="more_vert",
+        ariaLabel="Switch view, toggle Light/Dark mode, or control simulation",
+        value={"path": "/menuChoice"},
+        options=options,
+        action=_event("fleet_menu", "Open another fleet view", choice={"path": "/menuChoice"}),
+    )
+
+
+def _add_sim_standby_banner(s: _Surface, snap: dict[str, Any]) -> list[str]:
+    """Show a compact warning + Resume button only when the presenter paused live sim."""
+    sim = snap.get("simulation") or {}
+    if not sim.get("manually_paused"):
+        return []
+    dash_url = str(sim.get("dashboard_url") or "").strip()
+    msg = "Live coffee-sales simulation is paused."
+    if dash_url:
+        msg += f" Control panel: {dash_url}"
+    s.icon("sim_warn_icon", "pause_circle", "accent")
+    s.text("sim_warn_txt", msg, "caption")
+    s.button(
+        "sim_resume_btn",
+        "Resume Live Sim",
+        "resume_sim",
+        "Resume live coffee-sales simulation",
+        appearance="outlined",
+        color="accent",
+    )
+    s.row("sim_banner", ["sim_warn_icon", "sim_warn_txt", "sim_resume_btn"], "spaceBetween")
+    return ["sim_banner"]
+
+
 def build_fleet_inventory_card(
-    store: str | None = None, tab: str = "critical"
+    store: str | None = None,
+    tab: str = "critical",
+    region: str | None = None,
 ) -> list[dict[str, Any]]:
     """Fleet inventory: KPIs, circular gauges, tabs (Critical/Beans/Milk/By Store)."""
     snap = build_snapshot()
+    theme_mode = get_theme_mode()
     scope = find_store(snap, store) if store and store != "all" else None
-    bins = scope["bins"] if scope else snap["bins"]
+    reg_scope = find_region(region) if region and not scope else None
+    if scope:
+        bins = scope["bins"]
+    elif reg_scope:
+        bins = [b for b in snap["bins"] if b.get("region") == reg_scope]
+    else:
+        bins = snap["bins"]
     low = sorted((b for b in bins if b["status"] != "OPTIMAL"), key=lambda b: b["level"])
     crit = [b for b in low if b["status"] == "CRITICAL"]
     status = "CRITICAL" if crit else ("WARNING" if low else "OPTIMAL")
     icon, icon_color = _header_style(status)
-    scope_name = scope["label"] if scope else "Fleet"
+    scope_name = scope["label"] if scope else (reg_scope or "Fleet")
     s = _Surface("fleet_inventory")
     if status == "OPTIMAL":
-        subtitle = f"All {len(bins)} bins above 30% - nothing needs action."
+        subtitle = f"All {len(bins)} bins above 30% across {len(snap['stores'])} hubs (4 regions)."
     else:
         subtitle = (
             f"{len(crit)} critical, {len(low) - len(crit)} low of "
             f"{len(bins)} bins. Lowest: {low[0]['item_name']} at {low[0]['store']} "
             f"({low[0]['level']:.1f}%)."
         )
-    s.data["menuChoice"] = ""
-    s.add(
-        "fleet_menu",
-        "MaterialMenu",
-        icon="more_vert",
-        ariaLabel="Filter by store or open another view",
-        value={"path": "/menuChoice"},
-        options=[
-            {"label": "All stores", "value": "store:all"},
-            *[{"label": _short(st["name"], 26), "value": f"store:{st['store_id']}"} for st in snap["stores"]],
-            {"label": "Command Center", "value": "cockpit"},
-            {"label": "Spend vs budget", "value": "budget"},
-            {"label": "Equipment scan", "value": "diagnostics"},
-            {"label": "Stock chart", "value": "chart"},
-            {"label": "What can you do?", "value": "help"},
-        ],
-        action=_event("fleet_menu", "Open another fleet view", choice={"path": "/menuChoice"}),
-    )
+    _add_fleet_menu(s, snap, theme_mode=theme_mode, include_stores=True)
     s.header(
         icon, icon_color, f"{scope_name} Inventory",
         subtitle,
@@ -390,6 +452,7 @@ def build_fleet_inventory_card(
         badge_color="warn" if crit else ("accent" if low else "primary"),
         extra=["fleet_menu"],
     )
+    banner_ids = _add_sim_standby_banner(s, snap)
 
     # KPI strip
     healthy = len(bins) - len(low)
@@ -406,6 +469,7 @@ def build_fleet_inventory_card(
         kpi_ids.append(f"kpi_{key}")
     s.row("kpi_row", kpi_ids, "spaceAround")
 
+    target = low[0] if low else None
     s.data["storeFilter"] = scope["store_id"] if scope else "all"
 
     # Tabs
@@ -420,8 +484,8 @@ def build_fleet_inventory_card(
         s.row("ok_row", ["ok_icon", "ok_txt"], "start")
         tab_low = "ok_row"
     s.data.setdefault("gauges", {})
-    beans = _rows_tab(s, "beans", _item_rows(snap, scope, {"beans"}), "No bean bins reported.")
-    milk = _rows_tab(s, "milk", _item_rows(snap, scope, {"milk"}), "No milk bins reported.")
+    beans = _rows_tab(s, "beans", _item_rows(snap, scope, {"beans"})[:8], "No bean bins reported.")
+    milk = _rows_tab(s, "milk", _item_rows(snap, scope, {"milk"})[:8], "No milk bins reported.")
     if scope:
         store_rows = [
             {
@@ -435,8 +499,8 @@ def build_fleet_inventory_card(
             {
                 "name": st["name"], "level": st["min_level"], "status": st["status"],
                 "caption": (
-                    f"Lowest bin {lowest_bin(st)['item_name']} - MTD "
-                    f"{money0(st['mtd'])} of {money0(st['budget'])}"
+                    f"{st.get('region', 'US West')} - Lowest {lowest_bin(st)['item_name']} - MTD "
+                    f"{money0(st['mtd'])}/{money0(st['budget'])}"
                 ),
             }
             for st in snap["stores"]
@@ -452,13 +516,12 @@ def build_fleet_inventory_card(
             {"label": _attention_label(len(crit), n_low), "content": tab_low},
             {"label": "Beans", "content": beans},
             {"label": "Milk", "content": milk},
-            {"label": "Stores", "content": by_store},
+            {"label": f"Hubs ({len(snap['stores'])})", "content": by_store},
         ],
     )
 
     # Actions (max two; everything else lives in the header menu)
     s.divider("div_actions")
-    target = low[0] if low else None
     if target:
         s.button(
             "btn_primary", f"Reorder {_compact_item(target['item_name'])}",
@@ -477,7 +540,7 @@ def build_fleet_inventory_card(
         s.button("btn_primary", "Open Command Center", "open_canvas_fleet",
                  "Open the full fleet command center", icon="space_dashboard")
         s.row("actions_a", ["btn_primary"], "start")
-    s.card(["hdr_row", "sub_txt", "kpi_row", "tabs", "div_actions", "actions_a"])
+    s.card(["hdr_row", "sub_txt", *banner_ids, "kpi_row", "tabs", "div_actions", "actions_a"])
     return s.messages()
 
 
@@ -485,51 +548,23 @@ def build_fleet_inventory_card(
 # Card: visual chart
 # ---------------------------------------------------------------------------
 def build_visual_chart_card(store: str | None = "Downtown Flagship") -> list[dict[str, Any]]:
-    """Layered bar chart of fill levels with dashed 15% critical rule."""
+    """Layered horizontal bar chart of fill levels (GE-compatible, zero xOffset inside layer)."""
     snap = build_snapshot()
     scope = find_store(snap, store) if store and store != "all" else None
     s = _Surface("visual_chart")
-    grouped = False
     if scope is None:
-        grouped = True
         rows = []
-        for st in snap["stores"]:
-            for cat, label in (("beans", "Beans"), ("milk", "Milk")):
-                cat_bins = [b for b in st["bins"] if b["category"] == cat]
-                if cat_bins:
-                    low_bin = min(cat_bins, key=lambda b: b["level"])
-                    rows.append({"store": _store_word(st["name"]), "kind": label, "percent": low_bin["level"],
-                                 "item": low_bin["item_name"], "label": f"{low_bin['level']:.0f}"})
-    if grouped:
-        spec = {
-            "$schema": SCHEMA_VEGA,
-            "title": "Lowest beans and milk level by store (%)",
-            "data": {"values": rows},
-            "layer": [
-                {
-                    "mark": {"type": "bar", "cornerRadiusEnd": 3, "tooltip": True},
-                    "encoding": {
-                        "x": {"field": "store", "type": "nominal", "title": None, "axis": {"labelAngle": 0}},
-                        "xOffset": {"field": "kind"},
-                        "y": {"field": "percent", "type": "quantitative", "scale": {"domain": [0, 100]}, "title": "Level (%)"},
-                        "color": {"field": "kind", "type": "nominal",
-                                  "scale": {"domain": ["Beans", "Milk"], "range": ["#8D6E63", "#4285F4"]},
-                                  "legend": {"orient": "bottom", "title": None}},
-                    },
-                },
-                {
-                    "mark": {"type": "rule", "strokeDash": [6, 4], "color": COLOR_CRIT, "strokeWidth": 2},
-                    "encoding": {"y": {"datum": 15}},
-                },
-                {
-                    "mark": {"type": "rule", "strokeDash": [2, 3], "color": COLOR_WARN, "strokeWidth": 1.5},
-                    "encoding": {"y": {"datum": 30}},
-                },
-            ],
-        }
-        title = "Lowest beans and milk level by store (%)"
+        for st in sorted(snap["stores"], key=lambda x: x["min_level"])[:12]:
+            low_bin = lowest_bin(st)
+            if low_bin:
+                rows.append({
+                    "bin": _short(f"{st['name']} ({_compact_item(low_bin['item_name'])})", 32),
+                    "percent": low_bin["level"],
+                    "status": low_bin["status"],
+                })
+        title = "Lowest bin fill level across regional hubs (%)"
         bins = snap["bins"]
-    elif scope:
+    else:
         rows = [
             {"bin": _short(b["item_name"], 28), "percent": b["level"], "status": b["status"]}
             for b in scope["bins"]
@@ -545,11 +580,9 @@ def build_visual_chart_card(store: str | None = "Downtown Flagship") -> list[dic
         if low
         else f"All {len(bins)} bins are above 30%. Nothing is near the 15% reorder line."
     )
-    s.header(icon, color, "Stock Level Chart", sub)
-    if grouped:
-        s.vega("level_chart", spec, height=260)
-    else:
-        s.vega("level_chart", _level_bar_spec(title, rows, max(180, 30 * len(rows))), height=max(220, 34 * len(rows)))
+    _add_fleet_menu(s, snap, theme_mode=get_theme_mode())
+    s.header(icon, color, "Stock Level Chart", sub, extra=["fleet_menu"])
+    s.vega("level_chart", _level_bar_spec(title, rows, max(200, 28 * len(rows))), height=max(220, 30 * len(rows)))
     s.text("legend_txt", "Red dashed line = 15% (reorder now), dotted amber line = 30% (running low).", "caption")
     s.divider("div_actions")
     if low:
@@ -681,13 +714,18 @@ def build_consumption_analysis_card(
 # ---------------------------------------------------------------------------
 # Card: budget vs spend
 # ---------------------------------------------------------------------------
-def build_budget_spend_card() -> list[dict[str, Any]]:
-    """MTD spend vs monthly budget for each store, straight from the stores table."""
+def build_budget_spend_card(
+    region: str | None = None,
+) -> list[dict[str, Any]]:
+    """MTD spend vs monthly budget by region, 6-month historical trend, and all 12 hubs."""
     snap = build_snapshot()
-    stores = snap["stores"]
-    total_b, total_m = snap["budget_total"], snap["mtd_total"]
+    theme_mode = get_theme_mode()
+    reg_scope = find_region(region) if region else None
+    stores = [s for s in snap["stores"] if not reg_scope or s["region"] == reg_scope]
+    total_b = round(sum(st["budget"] for st in stores), 2)
+    total_m = round(sum(st["mtd"] for st in stores), 2)
     pct = round(100.0 * total_m / total_b, 1) if total_b else 0.0
-    over = [st for st in stores if st["pct_used"] >= 80.0]
+    over = sorted([st for st in stores if st["pct_used"] >= 80.0], key=lambda x: x["pct_used"], reverse=True)
     status = "WARNING" if over else "OPTIMAL"
     icon, color = _header_style(status)
     s = _Surface("budget_spend")
@@ -697,25 +735,33 @@ def build_budget_spend_card() -> list[dict[str, Any]]:
             f"{over[0]['name']} is at {over[0]['pct_used']:.0f}% of budget."
         )
     else:
-        sub = f"Fleet MTD {money0(total_m)} of {money0(total_b)} budget ({pct:.0f}%). All stores within budget."
-    s.header(icon, color, "Spend vs Budget", sub)
-    values = []
-    for st in stores:
-        values.append({"store": _short(st["name"], 24), "budget": st["budget"], "mtd": st["mtd"],
-                       "label": f"{st['pct_used']:.0f}%",
-                       "state": "over" if st["pct_used"] > 100 else ("near" if st["pct_used"] >= 80 else "ok")})
-    spec = {
+        sub = f"Fleet MTD {money0(total_m)} of {money0(total_b)} budget ({pct:.0f}%). All hubs within budget."
+    _add_fleet_menu(s, snap, theme_mode=theme_mode)
+    s.header(icon, color, "Spend vs Budget", sub, extra=["fleet_menu"])
+    banner_ids = _add_sim_standby_banner(s, snap)
+
+    reg_values = [
+        {
+            "region": r["region"],
+            "budget": r["budget"],
+            "mtd": r["mtd"],
+            "label": f"{r['pct_used']:.0f}%",
+            "state": "over" if r["pct_used"] > 100 else ("near" if r["pct_used"] >= 80 else "ok"),
+        }
+        for r in snap.get("regions", [])
+    ]
+    reg_spec = {
         "$schema": SCHEMA_VEGA,
-        "title": "MTD spend vs budget (USD)",
-        "data": {"values": values},
-        "encoding": {"y": {"field": "store", "type": "nominal", "title": None, "sort": "-x"}},
+        "title": "MTD spend vs budget by region (USD)",
+        "data": {"values": reg_values},
+        "encoding": {"y": {"field": "region", "type": "nominal", "title": None, "sort": "-x"}},
         "layer": [
             {
                 "mark": {"type": "bar", "color": COLOR_TRACK, "opacity": 0.35, "cornerRadiusEnd": 3},
                 "encoding": {"x": {"field": "budget", "type": "quantitative", "title": "USD"}},
             },
             {
-                "mark": {"type": "bar", "cornerRadiusEnd": 3, "size": 14, "tooltip": True},
+                "mark": {"type": "bar", "cornerRadiusEnd": 3, "size": 16, "tooltip": True},
                 "encoding": {
                     "x": {"field": "mtd", "type": "quantitative"},
                     "color": {"field": "state", "type": "nominal", "legend": None,
@@ -731,34 +777,100 @@ def build_budget_spend_card() -> list[dict[str, Any]]:
             },
         ],
     }
-    s.vega("spend_chart", spec, height=230)
-    s.text("legend_txt", "Grey = monthly budget, colored bar = spend to date (amber from 80%, red over 100%), label = % used.", "caption")
+    s.vega("spend_chart", reg_spec, height=190)
+    s.text("legend_txt", "Grey = monthly budget, colored bar = spend to date (amber from 80%, red over 100%).", "caption")
+
+    reg_rows = [
+        {
+            "region": r["region"],
+            "hubs": str(r["hub_count"]),
+            "mtd": money0(r["mtd"]),
+            "budget": money0(r["budget"]),
+            "used": f"{r['pct_used']:.0f}%",
+        }
+        for r in snap.get("regions", [])
+    ]
+    reg_rows.append({
+        "region": "Fleet total",
+        "hubs": str(len(snap["stores"])),
+        "mtd": money0(total_m),
+        "budget": money0(total_b),
+        "used": f"{pct:.0f}%",
+    })
+    s.add(
+        "reg_table",
+        "MaterialTable",
+        caption="Spend by region",
+        columns=[
+            {"header": "Region", "field": "region"}, {"header": "Hubs", "field": "hubs"},
+            {"header": "MTD", "field": "mtd"}, {"header": "Budget", "field": "budget"},
+            {"header": "Used", "field": "used"},
+        ],
+        rows=reg_rows,
+    )
+    s.col("tab_region", ["spend_chart", "legend_txt", "reg_table"])
+
+    hist = get_monthly_spend_history(reg_scope)
+    hist_values = [
+        {
+            "month": h["month"][:3],
+            "region": h["region"],
+            "spend": h["spend_usd"],
+            "order": h["month_order"],
+        }
+        for h in hist
+    ]
+    hist_spec = {
+        "$schema": SCHEMA_VEGA,
+        "title": "6-Month regional procurement spend (USD)",
+        "data": {"values": hist_values},
+        "mark": {"type": "line", "point": True, "tooltip": True},
+        "encoding": {
+            "x": {"field": "month", "type": "nominal", "sort": {"field": "order"}, "title": None},
+            "y": {"field": "spend", "type": "quantitative", "title": "Spend (USD)"},
+            "color": {"field": "region", "type": "nominal", "legend": {"orient": "bottom", "title": None}},
+        },
+    }
+    s.vega("hist_chart", hist_spec, height=220)
+    s.col("tab_history", ["hist_chart"])
+
     rows = [
         {
-            "store": st["name"], "mtd": money0(st["mtd"]), "budget": money0(st["budget"]),
-            "used": f"{st['pct_used']:.0f}%", "left": money0(st["remaining"]),
+            "store": st["name"], "region": st["region"], "mtd": money0(st["mtd"]),
+            "budget": money0(st["budget"]), "used": f"{st['pct_used']:.0f}%",
         }
         for st in stores
     ]
-    rows.append({"store": "Fleet total", "mtd": money0(total_m), "budget": money0(total_b),
-                 "used": f"{pct:.0f}%", "left": money0(total_b - total_m)})
     s.add(
         "spend_table",
         "MaterialTable",
-        caption="Spend by store",
+        caption=f"All {len(stores)} regional hubs",
         columns=[
-            {"header": "Store", "field": "store"}, {"header": "MTD", "field": "mtd"},
-            {"header": "Budget", "field": "budget"}, {"header": "Used", "field": "used"},
-            {"header": "Left", "field": "left"},
+            {"header": "Hub", "field": "store"}, {"header": "Region", "field": "region"},
+            {"header": "MTD", "field": "mtd"}, {"header": "Budget", "field": "budget"},
+            {"header": "Used", "field": "used"},
         ],
         rows=rows,
+    )
+    s.col("tab_hubs", ["spend_table"])
+
+    s.data["activeTab"] = 0
+    s.add(
+        "spend_tabs",
+        "MaterialTabs",
+        activeTab={"path": "/activeTab"},
+        tabs=[
+            {"label": "By Region (4)", "content": "tab_region"},
+            {"label": "6-Month Trend", "content": "tab_history"},
+            {"label": f"All {len(stores)} Hubs", "content": "tab_hubs"},
+        ],
     )
     s.divider("div_actions")
     s.button("btn_fleet", "Fleet inventory", "view_fleet", "Show fleet inventory", icon="inventory_2")
     s.button("btn_cockpit", "Command Center", "open_canvas_fleet", "Open the full fleet command center",
              icon="space_dashboard", appearance="outlined")
     s.row("actions_row", ["btn_fleet", "btn_cockpit"], "start")
-    s.card(["hdr_row", "sub_txt", "spend_chart", "legend_txt", "spend_table", "div_actions", "actions_row"])
+    s.card(["hdr_row", "sub_txt", *banner_ids, "spend_tabs", "div_actions", "actions_row"])
     return s.messages()
 
 
@@ -1035,12 +1147,15 @@ def build_equipment_diagnostic_card(store: str | None = "Downtown Flagship") -> 
     if anomalies:
         for i, a in enumerate(anomalies[:5]):
             pid = f"anom_{i}"
+            sop_id = "CGMP-2135-6.1" if a.get("equipment") == "Chiller" else (
+                "CSOP-3549-4.3" if a.get("kind") == "pressure" else "CSOP-3010-4.3"
+            )
             s.text(f"{pid}_detail", a["detail"], "body")
-            s.text(f"{pid}_where", f"{a['store']} - {a['equipment']} - {a['bin_id']}", "caption")
+            s.text(f"{pid}_where", f"{a['store']} - {a['equipment']} - {a['bin_id']} | Governing SOP: {sop_id}", "caption")
             s.text(f"{pid}_action", f"Suggested: {a['action']}", "body")
             s.col(f"{pid}_col", [f"{pid}_detail", f"{pid}_where", f"{pid}_action"])
             s.add(pid, "MaterialExpansionPanel", title=f"{a['severity'].title()}: {a['equipment']} at {a['store']}",
-                  description=_short(a["item"], 30), expanded=i == 0, children=[f"{pid}_col"])
+                  description=_short(f"{a['item']} ({sop_id})", 38), expanded=i == 0, children=[f"{pid}_col"])
             body.append(pid)
     else:
         s.icon("ok_icon", "check_circle", "primary")
@@ -1185,15 +1300,18 @@ def build_capabilities_card(compliance_ref: str | None = None) -> list[dict[str,
     status = _status_overall(snap)
     icon, color = _header_style(status)
     s = _Surface("capabilities")
-    s.header(icon, color, "Cymbal Coffee Procurement", f"Live status: {_fleet_counts(snap)}.")
+    _add_fleet_menu(s, snap, theme_mode=get_theme_mode())
+    s.header(icon, color, "Cymbal Coffee Procurement", f"Live status: {_fleet_counts(snap)}.", extra=["fleet_menu"])
     menu = [
+        ("brief", "Morning brief", "view_morning_brief", "Show executive morning brief", "summarize"),
         ("fleet", "Fleet inventory", "view_fleet", "Show fleet inventory", "inventory_2"),
         ("chart", "Stock chart", "chart_all", "Show fleet inventory chart", "bar_chart"),
         ("budget", "Spend vs budget", "view_budget", "Compare MTD spend with budget", "payments"),
-        ("burn", "Burn rate forecast", "analyze_all_all", "Analyze consumption and runway", "trending_down"),
+        ("onboard", "Store onboarding", "view_onboarding", "Show store onboarding pipeline", "storefront"),
+        ("sla", "Supplier SLA", "view_supplier_sla", "Show supplier SLA and margin impact", "local_shipping"),
+        ("maint", "Maintenance & SOPs", "view_maintenance", "Show preventive maintenance and equipment SOPs", "build_circle"),
+        ("churn", "Churn risk", "view_churn", "Show subscription renewal and churn risk", "trending_down"),
         ("reorder", "Reorder form", "reorder_form_all_all", "Open the reorder form", "shopping_cart"),
-        ("track", "Delivery tracking", "track_po_latest", "Track my latest delivery", "local_shipping"),
-        ("diag", "Equipment scan", "diag_all", "Run equipment diagnostics", "build_circle"),
         ("canvas", "Command Center", "open_canvas_fleet", "Open the full fleet command center", "space_dashboard"),
     ]
     tiles = []
@@ -1203,9 +1321,8 @@ def build_capabilities_card(compliance_ref: str | None = None) -> list[dict[str,
         tiles.append(f"btn_{key}")
     s.add("menu_grid", "MaterialGridList", cols=2, rowHeight="56px", children=tiles)
     s.text("mcp_txt",
-           "Compliance work (CSOP redlines, compostable pod bins) lives in the companion MCP App "
-           "'Compliance Workbench' (ui://) in Default Assistant. Ask it there; this agent handles stock, "
-           "spend, orders and equipment.", "caption")
+           "Compliance & Equipment SOPs (CSOP-3510, CSOP-3010, CSOP-3549, CGMP-2135, Skills over MCP) live in the "
+           "companion MCP App 'Compliance Workbench' (ui://) in Default Assistant.", "caption")
     body = ["hdr_row", "sub_txt"]
     if compliance_ref:
         s.text(
@@ -1220,17 +1337,23 @@ def build_capabilities_card(compliance_ref: str | None = None) -> list[dict[str,
 
 
 def build_compliance_handoff_card(compliance_ref: str | None = None) -> list[dict[str, Any]]:
-    """Point compliance asks (CSOP, compostable pods, packaging) at the paired MCP App."""
+    """Point compliance & equipment SOP asks (CSOP, CGMP, compostable pods) at the paired MCP App."""
     s = _Surface("compliance_handoff")
     ref = f" {_short(compliance_ref, 24)}" if compliance_ref else ""
-    s.header("fact_check", "primary", "Compliance Workbench",
-             f"Compliance request{ref} belongs in the companion MCP App 'Compliance Workbench' (ui://) in Default Assistant.")
-    s.text("hint_txt", "This agent handles stock, spend, orders and equipment. Ask the Compliance Workbench for CSOP redlines "
-           "and compostable pod bin checks.", "body")
+    s.header("fact_check", "primary", "Compliance Workbench & Equipment SOPs",
+             f"Compliance & SOP request{ref} belongs in the companion MCP App 'Compliance Workbench' (ui://) in Default Assistant.")
+    s.text(
+        "hint_txt",
+        "Key Equipment & Cold-Chain SOPs: CSOP-3010-4.3 (Grinder Hopper Guard), CSOP-3010-4.4 "
+        "(Steam-Wand Clearance), CSOP-3549-4.3 (Pressurized Boiler Auto-Shutoff), CSOP-3120-5.2 "
+        "(Brewer Tilt Stability), CGMP-2135-6.1 (Cold-Chain & Water Filtration).",
+        "body",
+    )
     s.divider("div_actions")
-    s.button("btn_fleet", "Fleet inventory", "view_fleet", "Show fleet inventory", icon="inventory_2")
+    s.button("btn_maint", "Maintenance & SOPs", "view_maintenance", "Show preventive maintenance and equipment SOPs", icon="build_circle")
+    s.button("btn_fleet", "Fleet inventory", "view_fleet", "Show fleet inventory", icon="inventory_2", appearance="outlined")
     s.button("btn_help", "What can you do?", "view_help", "What can you do?", appearance="outlined")
-    s.row("actions_row", ["btn_fleet", "btn_help"], "start")
+    s.row("actions_row", ["btn_maint", "btn_fleet", "btn_help"], "start")
     s.card(["hdr_row", "sub_txt", "hint_txt", "div_actions", "actions_row"])
     return s.messages()
 
@@ -1384,6 +1507,67 @@ def route_action(name: str, context: dict[str, Any] | None = None) -> list[dict[
 
     if name == "open_canvas_fleet":
         return build_fleet_canvas_cockpit_card()
+    if name == "toggle_theme":
+        next_mode = "light" if get_theme_mode() == "dark" else "dark"
+        set_theme_mode(next_mode)
+        return build_fleet_inventory_card(store=store_ctx)
+    if name == "set_theme_light":
+        set_theme_mode("light")
+        return build_fleet_inventory_card(store=store_ctx)
+    if name == "set_theme_dark":
+        set_theme_mode("dark")
+        return build_fleet_inventory_card(store=store_ctx)
+    if name in ("toggle_sim", "pause_sim", "resume_sim", "reset_sim"):
+        from app.tools.telemetry import (
+            get_simulation_status,
+            pause_simulation,
+            reset_demo_session,
+            resume_simulation,
+        )
+
+        if name == "reset_sim":
+            reset_demo_session()
+        elif name == "pause_sim":
+            pause_simulation()
+        elif name == "resume_sim":
+            resume_simulation()
+        else:
+            st_sim = get_simulation_status()
+            if st_sim.get("manually_paused") or not st_sim.get("is_active"):
+                resume_simulation()
+            else:
+                pause_simulation()
+        return build_fleet_inventory_card(store=store_ctx)
+    if name in ("view_morning_brief", "morning_brief"):
+        return build_exec_morning_brief_card()
+    if name in ("view_onboarding", "onboarding"):
+        return build_store_onboarding_card()
+    if name.startswith("advance_onboarding_"):
+        rollout_id = name[len("advance_onboarding_"):]
+        from app.a2ui_data import advance_store_onboarding
+
+        advance_store_onboarding(rollout_id)
+        return build_store_onboarding_card()
+    if name in ("view_supplier_sla", "supplier_sla"):
+        return build_supplier_sla_card()
+    if name in ("view_maintenance", "maintenance"):
+        return build_preventive_maintenance_card()
+    if name.startswith("dispatch_tech_"):
+        ticket_id = name[len("dispatch_tech_"):]
+        from app.a2ui_data import dispatch_maintenance_tech
+
+        dispatch_maintenance_tech(ticket_id)
+        return build_preventive_maintenance_card()
+    if name in ("view_churn", "churn"):
+        return build_subscription_churn_card()
+    if name.startswith("csm_outreach_"):
+        acct_id = name[len("csm_outreach_"):]
+        from app.a2ui_data import update_subscription_csm_status
+
+        update_subscription_csm_status(acct_id, "OUTREACH_SCHEDULED")
+        return build_subscription_churn_card()
+    if name == "compliance_sops":
+        return build_compliance_handoff_card("CSOP-3010 / CSOP-3549 / CGMP-2135")
     if name in ("view_budget", "budget"):
         return build_budget_spend_card()
     if name in ("view_fleet", "view_inventory"):
@@ -1428,6 +1612,14 @@ def route_action(name: str, context: dict[str, Any] | None = None) -> list[dict[
             ref = choice.split(":", 1)[1]
             return build_fleet_inventory_card(store=None if _is_generic(ref) else ref)
         target = {
+            "toggle_theme": "toggle_theme",
+            "toggle_sim": "toggle_sim",
+            "morning_brief": "view_morning_brief",
+            "onboarding": "view_onboarding",
+            "supplier_sla": "view_supplier_sla",
+            "maintenance": "view_maintenance",
+            "churn": "view_churn",
+            "compliance_sops": "compliance_sops",
             "cockpit": "open_canvas_fleet",
             "budget": "view_budget",
             "diagnostics": "diag_all",
@@ -1531,6 +1723,7 @@ def _quantity_hint(q: str) -> float | None:
 def _match_intent(q: str, query: str, text: str, snap: dict[str, Any]) -> list[dict[str, Any]] | None:
     """Return the matching card for lowercase text ``q`` or None if no intent."""
     st = find_store(snap, q)
+    reg = find_region(q)
     item_hint = find_bin(st, q) if st else None
     po_match = re.search(r"PO-[A-Z0-9-]+", query + " " + text)
     po_num = po_match.group(0) if po_match else None
@@ -1538,9 +1731,39 @@ def _match_intent(q: str, query: str, text: str, snap: dict[str, Any]) -> list[d
     def has(*keys: str) -> bool:
         return any(k in q for k in keys)
 
-    if has("csop", "compliance", "redline", "compostable", "workbench", "mcp app"):
-        ref = re.search(r"\b[A-Za-z]{3,6}-\d{2,5}\b", query)
-        return build_compliance_handoff_card(ref.group(0) if ref else None)
+    if has("light mode", "light theme", "day mode"):
+        set_theme_mode("light")
+        return build_fleet_inventory_card(store=st["store_id"] if st else None, region=reg)
+    if has("dark mode", "dark theme", "night mode"):
+        set_theme_mode("dark")
+        return build_fleet_inventory_card(store=st["store_id"] if st else None, region=reg)
+    if has("toggle theme", "switch theme", "switch color"):
+        next_mode = "light" if get_theme_mode() == "dark" else "dark"
+        set_theme_mode(next_mode)
+        return build_fleet_inventory_card(store=st["store_id"] if st else None, region=reg)
+    if has("pause sim", "pause simulation", "stop sim"):
+        from app.tools.telemetry import pause_simulation
+
+        pause_simulation()
+        return build_fleet_inventory_card(store=st["store_id"] if st else None, region=reg)
+    if has("resume sim", "start sim", "wake sim"):
+        from app.tools.telemetry import resume_simulation
+
+        resume_simulation()
+        return build_fleet_inventory_card(store=st["store_id"] if st else None, region=reg)
+    if has("csop", "cgmp", "compliance", "redline", "compostable", "workbench", "mcp app", "equipment sop"):
+        ref = re.search(r"\b(?:CSOP|CGMP)-\d{2,5}(?:-\d+\.\d+)?\b", query, re.IGNORECASE)
+        return build_compliance_handoff_card(ref.group(0).upper() if ref else None)
+    if has("morning brief", "morning digest", "vp brief", "daily brief"):
+        return build_exec_morning_brief_card(region=reg)
+    if has("onboarding", "provisioning", "new store", "new shop", "go-live", "go live", "rollout"):
+        return build_store_onboarding_card()
+    if has("supplier sla", "sla", "expedite", "surcharge", "margin impact", "vendor performance"):
+        return build_supplier_sla_card()
+    if has("preventive maintenance", "maintenance", "lost cup", "revenue at risk", "dispatch tech", "uptime"):
+        return build_preventive_maintenance_card(region=reg)
+    if has("churn", "renewal", "subscription", "at-risk account", "csm outreach", "overdue ar"):
+        return build_subscription_churn_card(region=reg)
     if has("what can you do", "capabilities", "help me", "main menu", "what do you do", "get started") or q.strip() in (
         "help", "menu", "hi", "hello", "hey",
     ):
@@ -1668,3 +1891,13 @@ def _item_name_from_text(snap: dict[str, Any], q: str, st: dict[str, Any] | None
         return b["item_name"]
     low = [x for x in scope["bins"] if x["status"] != "OPTIMAL"]
     return (min(low, key=lambda x: x["level"]) if low else lowest_bin(scope))["item_name"]
+
+
+# Re-export the 5 Coffee-as-a-Service business cards so callers and Studio discover them cleanly.
+from app.a2ui_business_cards import (  # noqa: E402
+    build_exec_morning_brief_card,
+    build_preventive_maintenance_card,
+    build_store_onboarding_card,
+    build_subscription_churn_card,
+    build_supplier_sla_card,
+)

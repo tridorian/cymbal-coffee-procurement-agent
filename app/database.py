@@ -12,6 +12,7 @@ STORES_SEED = [
     {
         "store_id": "downtown-flagship",
         "store_name": "Downtown Flagship (#101)",
+        "region": "US West",
         "city": "San Francisco, CA",
         "address": "100 Market St",
         "status": "OPTIMAL",
@@ -22,6 +23,7 @@ STORES_SEED = [
     {
         "store_id": "airport-express",
         "store_name": "SFO Terminal 2 (#102)",
+        "region": "US West",
         "city": "San Francisco, CA",
         "address": "SFO Airport Gate 54",
         "status": "WARNING",
@@ -32,6 +34,7 @@ STORES_SEED = [
     {
         "store_id": "financial-district",
         "store_name": "Financial District (#103)",
+        "region": "US West",
         "city": "San Francisco, CA",
         "address": "500 California St",
         "status": "OPTIMAL",
@@ -42,6 +45,7 @@ STORES_SEED = [
     {
         "store_id": "mission-roastery",
         "store_name": "Mission District Roastery (#104)",
+        "region": "US West",
         "city": "San Francisco, CA",
         "address": "2200 Mission St",
         "status": "OPTIMAL",
@@ -52,12 +56,90 @@ STORES_SEED = [
     {
         "store_id": "union-square",
         "store_name": "Union Square Cafe (#105)",
+        "region": "US West",
         "city": "San Francisco, CA",
         "address": "350 Powell St",
         "status": "OPTIMAL",
         "store_manager": "David Vance",
         "monthly_budget_usd": 17500.0,
         "month_to_date_spend_usd": 7940.00,
+    },
+    {
+        "store_id": "toronto-king-west",
+        "store_name": "Toronto King West (#201)",
+        "region": "Canada & Northeast",
+        "city": "Toronto, ON",
+        "address": "420 King St W",
+        "status": "WARNING",
+        "store_manager": "Priya Nair",
+        "monthly_budget_usd": 21000.0,
+        "month_to_date_spend_usd": 14280.00,
+    },
+    {
+        "store_id": "montreal-old-port",
+        "store_name": "Montreal Old Port (#202)",
+        "region": "Canada & Northeast",
+        "city": "Montreal, QC",
+        "address": "315 Rue Saint-Paul O",
+        "status": "OPTIMAL",
+        "store_manager": "Marc-Andre Pelletier",
+        "monthly_budget_usd": 17500.0,
+        "month_to_date_spend_usd": 11900.00,
+    },
+    {
+        "store_id": "nyc-soho-flagship",
+        "store_name": "NYC SoHo Flagship (#203)",
+        "region": "Canada & Northeast",
+        "city": "New York, NY",
+        "address": "142 Mercer St",
+        "status": "WARNING",
+        "store_manager": "Jordan Ellis",
+        "monthly_budget_usd": 26000.0,
+        "month_to_date_spend_usd": 21840.00,
+    },
+    {
+        "store_id": "chicago-loop",
+        "store_name": "Chicago Loop (#301)",
+        "region": "US Central",
+        "city": "Chicago, IL",
+        "address": "125 N Wabash Ave",
+        "status": "OPTIMAL",
+        "store_manager": "Devon Brooks",
+        "monthly_budget_usd": 19500.0,
+        "month_to_date_spend_usd": 13650.00,
+    },
+    {
+        "store_id": "austin-domain",
+        "store_name": "Austin Domain (#302)",
+        "region": "US Central",
+        "city": "Austin, TX",
+        "address": "11410 Century Oaks Ter",
+        "status": "OPTIMAL",
+        "store_manager": "Sofia Alvarez",
+        "monthly_budget_usd": 18000.0,
+        "month_to_date_spend_usd": 10440.00,
+    },
+    {
+        "store_id": "mexico-city-roma",
+        "store_name": "Mexico City Roma (#401)",
+        "region": "LATAM",
+        "city": "Mexico City, MX",
+        "address": "Av. Alvaro Obregon 185",
+        "status": "OPTIMAL",
+        "store_manager": "Mateo Cruz",
+        "monthly_budget_usd": 16500.0,
+        "month_to_date_spend_usd": 12705.00,
+    },
+    {
+        "store_id": "bogota-zona-t",
+        "store_name": "Bogota Zona T (#402)",
+        "region": "LATAM",
+        "city": "Bogota, CO",
+        "address": "Carrera 13 #82-45",
+        "status": "OPTIMAL",
+        "store_manager": "Camila Rojas",
+        "monthly_budget_usd": 15000.0,
+        "month_to_date_spend_usd": 9600.00,
     },
 ]
 
@@ -169,6 +251,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS stores (
             store_id TEXT PRIMARY KEY,
             store_name TEXT NOT NULL,
+            region TEXT DEFAULT 'US West',
             city TEXT NOT NULL,
             address TEXT NOT NULL,
             status TEXT NOT NULL,
@@ -177,6 +260,11 @@ def init_db():
             month_to_date_spend_usd REAL
         )
         """)
+
+        # Safe schema migration for existing DB files without `region`
+        store_cols = {r["name"] for r in conn.execute("PRAGMA table_info(stores)").fetchall()}
+        if "region" not in store_cols:
+            conn.execute("ALTER TABLE stores ADD COLUMN region TEXT DEFAULT 'US West'")
 
         conn.execute("""
         CREATE TABLE IF NOT EXISTS inventory_items (
@@ -230,6 +318,105 @@ def init_db():
         )
         """)
 
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS monthly_spend_history (
+            month TEXT NOT NULL,
+            month_order INTEGER NOT NULL,
+            region TEXT NOT NULL,
+            spend_usd REAL NOT NULL,
+            budget_usd REAL NOT NULL,
+            expedite_usd REAL NOT NULL,
+            cups_served INTEGER NOT NULL,
+            PRIMARY KEY (month, region)
+        )
+        """)
+
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS daily_consumption_history (
+            day_offset INTEGER NOT NULL,
+            date_label TEXT NOT NULL,
+            region TEXT NOT NULL,
+            beans_kg REAL NOT NULL,
+            oat_milk_l REAL NOT NULL,
+            cups_served INTEGER NOT NULL,
+            PRIMARY KEY (day_offset, region)
+        )
+        """)
+
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS store_onboarding (
+            rollout_id TEXT PRIMARY KEY,
+            store_name TEXT NOT NULL,
+            region TEXT NOT NULL,
+            city TEXT NOT NULL,
+            stage TEXT NOT NULL,
+            stage_index INTEGER NOT NULL,
+            pct_complete INTEGER NOT NULL,
+            iot_kit_ready INTEGER NOT NULL,
+            espresso_installed INTEGER NOT NULL,
+            first_roast_shipped INTEGER NOT NULL,
+            barista_qa_passed INTEGER NOT NULL,
+            sop_ref TEXT NOT NULL,
+            target_go_live TEXT NOT NULL,
+            status TEXT NOT NULL
+        )
+        """)
+
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS supplier_metrics (
+            supplier_name TEXT PRIMARY KEY,
+            category TEXT NOT NULL,
+            region_coverage TEXT NOT NULL,
+            on_time_sla_pct REAL NOT NULL,
+            avg_lead_hours REAL NOT NULL,
+            unit_cost_var_pct REAL NOT NULL,
+            monthly_expedite_usd REAL NOT NULL,
+            monthly_spend_usd REAL NOT NULL,
+            sop_ref TEXT NOT NULL,
+            risk_tier TEXT NOT NULL
+        )
+        """)
+
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS equipment_maintenance (
+            ticket_id TEXT PRIMARY KEY,
+            store_id TEXT NOT NULL,
+            store_name TEXT NOT NULL,
+            region TEXT NOT NULL,
+            asset_name TEXT NOT NULL,
+            issue_summary TEXT NOT NULL,
+            metric_reading TEXT NOT NULL,
+            lost_cups_per_day INTEGER NOT NULL,
+            lost_rev_usd_day REAL NOT NULL,
+            sop_ref TEXT NOT NULL,
+            sop_title TEXT NOT NULL,
+            severity TEXT NOT NULL,
+            status TEXT NOT NULL
+        )
+        """)
+
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS subscription_accounts (
+            account_id TEXT PRIMARY KEY,
+            account_name TEXT NOT NULL,
+            region TEXT NOT NULL,
+            shop_count INTEGER NOT NULL,
+            mrr_usd REAL NOT NULL,
+            consumption_delta_30d_pct REAL NOT NULL,
+            overdue_ar_days INTEGER NOT NULL,
+            renewal_window TEXT NOT NULL,
+            risk_tier TEXT NOT NULL,
+            csm_status TEXT NOT NULL
+        )
+        """)
+
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS ui_preferences (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        )
+        """)
+
         # Check if stores exist
         cursor = conn.execute("SELECT COUNT(*) as cnt FROM stores")
         if cursor.fetchone()["cnt"] == 0:
@@ -237,12 +424,13 @@ def init_db():
                 conn.execute(
                     """
                     INSERT INTO stores (
-                        store_id, store_name, city, address, status, store_manager, monthly_budget_usd, month_to_date_spend_usd
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        store_id, store_name, region, city, address, status, store_manager, monthly_budget_usd, month_to_date_spend_usd
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         store["store_id"],
                         store["store_name"],
+                        store.get("region", "US West"),
                         store["city"],
                         store["address"],
                         store["status"],
@@ -261,8 +449,14 @@ def init_db():
                     elif store["store_id"] == "downtown-flagship" and prod["item_key"] == "dark-roast-beans":
                         level_pct = 82.0
                         status = "OPTIMAL"
+                    elif store["store_id"] == "toronto-king-west" and prod["item_key"] == "oat-milk":
+                        level_pct = 22.0
+                        status = "WARNING"
+                    elif store["store_id"] == "nyc-soho-flagship" and prod["item_key"] == "espresso-blend":
+                        level_pct = 26.5
+                        status = "WARNING"
                     else:
-                        level_pct = round(random.uniform(40.0, 95.0), 1)
+                        level_pct = round(random.uniform(45.0, 94.0), 1)
                         status = "OPTIMAL"
 
                     max_cap = prod["max_capacity_kg"]
@@ -295,7 +489,167 @@ def init_db():
                             prod.get("supplier_name", "Cymbal Roasters Direct"),
                         ),
                     )
+        _seed_business_tables(conn)
         conn.commit()
+
+
+def _seed_business_tables(conn: sqlite3.Connection) -> None:
+    """Seed deterministic 6-month history, 14-day consumption, onboarding, SLA, maintenance & churn."""
+    if conn.execute("SELECT COUNT(*) FROM monthly_spend_history").fetchone()[0] == 0:
+        months = [
+            ("Jul 2026", 1),
+            ("Aug 2026", 2),
+            ("Sep 2026", 3),
+            ("Oct 2026", 4),
+            ("Nov 2026", 5),
+            ("Dec 2026", 6),
+        ]
+        regional_series = {
+            "US West": [
+                (82400, 98000, 1850, 142000),
+                (84900, 98000, 2100, 146500),
+                (88100, 98000, 2400, 151200),
+                (91300, 98000, 2650, 156800),
+                (94600, 98000, 3120, 162400),
+                (50020, 98000, 1480, 89100),
+            ],
+            "Canada & Northeast": [
+                (51200, 64500, 1420, 91400),
+                (54800, 64500, 1680, 95200),
+                (58900, 64500, 2150, 101800),
+                (61400, 64500, 2490, 106500),
+                (63800, 64500, 2940, 111200),
+                (48020, 64500, 1890, 74300),
+            ],
+            "US Central": [
+                (28400, 37500, 680, 52100),
+                (29900, 37500, 720, 54300),
+                (31200, 37500, 890, 56900),
+                (33100, 37500, 950, 59400),
+                (34800, 37500, 1120, 62800),
+                (24090, 37500, 610, 41200),
+            ],
+            "LATAM": [
+                (23100, 31500, 740, 48600),
+                (24600, 31500, 810, 50900),
+                (25900, 31500, 920, 53400),
+                (27800, 31500, 1140, 56800),
+                (29400, 31500, 1380, 59700),
+                (22305, 31500, 840, 42900),
+            ],
+        }
+        for region, vals in regional_series.items():
+            for (m_label, m_ord), (spend, budget, exp, cups) in zip(months, vals, strict=True):
+                conn.execute(
+                    """
+                    INSERT INTO monthly_spend_history
+                    (month, month_order, region, spend_usd, budget_usd, expedite_usd, cups_served)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (m_label, m_ord, region, spend, budget, exp, cups),
+                )
+
+    if conn.execute("SELECT COUNT(*) FROM daily_consumption_history").fetchone()[0] == 0:
+        base_beans = {"US West": 215.0, "Canada & Northeast": 168.0, "US Central": 96.0, "LATAM": 84.0}
+        base_milk = {"US West": 340.0, "Canada & Northeast": 265.0, "US Central": 148.0, "LATAM": 112.0}
+        today = datetime.date(2026, 12, 10)
+        for day_offset in range(-13, 1):
+            d_label = (today + datetime.timedelta(days=day_offset)).strftime("%b %d")
+            idx = day_offset + 13
+            for region in base_beans:
+                # Realistic dip in Canada & Northeast last 4 days to correlate with churn signal
+                trend = 1.0 - (0.018 * max(0, idx - 8) if region == "Canada & Northeast" else -0.005 * (idx % 4))
+                beans = round(base_beans[region] * trend, 1)
+                milk = round(base_milk[region] * trend, 1)
+                cups = round((beans * 26.5) + (milk * 4.2))
+                conn.execute(
+                    """
+                    INSERT INTO daily_consumption_history
+                    (day_offset, date_label, region, beans_kg, oat_milk_l, cups_served)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (day_offset, d_label, region, beans, milk, cups),
+                )
+
+    if conn.execute("SELECT COUNT(*) FROM store_onboarding").fetchone()[0] == 0:
+        rollouts = [
+            ("ROLL-204", "Toronto Harbourfront (#204)", "Canada & Northeast", "Toronto, ON", "Espresso & Grinder Install", 1, 55, 1, 1, 0, 0, "CSOP-3120-5.2", "2026-12-18", "IN_PROGRESS"),
+            ("ROLL-403", "Sao Paulo Paulista (#403)", "LATAM", "Sao Paulo, BR", "First Roast Shipment", 2, 75, 1, 1, 1, 0, "CSOP-3030-3.4", "2026-12-22", "IN_PROGRESS"),
+            ("ROLL-106", "Seattle Ballard (#106)", "US West", "Seattle, WA", "Barista & SOP QA", 3, 90, 1, 1, 1, 0, "CSOP-3010-4.4", "2026-12-14", "READY_FOR_GO_LIVE"),
+            ("ROLL-303", "Miami Brickell (#303)", "US Central", "Miami, FL", "IoT Bin Kit Staging", 0, 25, 1, 0, 0, 0, "CGMP-2135-6.1", "2027-01-06", "STAGING"),
+            ("ROLL-205", "Vancouver Yaletown (#205)", "Canada & Northeast", "Vancouver, BC", "Go-Live Approved", 4, 100, 1, 1, 1, 1, "CSOP-3010-4.3", "2026-12-11", "ACTIVE"),
+        ]
+        conn.executemany(
+            """
+            INSERT INTO store_onboarding
+            (rollout_id, store_name, region, city, stage, stage_index, pct_complete,
+             iot_kit_ready, espresso_installed, first_roast_shipped, barista_qa_passed,
+             sop_ref, target_go_live, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            rollouts,
+        )
+
+    if conn.execute("SELECT COUNT(*) FROM supplier_metrics").fetchone()[0] == 0:
+        suppliers = [
+            ("Oatly Commercial Supply", "Milk", "All 4 Regions", 88.4, 26.5, 4.2, 2140.0, 28400.0, "CGMP-2135-6.2", "WATCH"),
+            ("Cymbal Artisan Roasters Direct", "Beans", "All 4 Regions", 97.8, 12.0, -1.5, 420.0, 64200.0, "CSOP-3510-4.1", "LOW"),
+            ("Ethiopia Yirgacheffe Specialty Co.", "Beans", "US West, Canada & NE", 91.2, 34.0, 6.8, 1380.0, 18900.0, "CSOP-3510-4.3", "WATCH"),
+            ("Cymbal Cold Craft Labs", "Concentrate", "US West, US Central", 96.5, 14.5, 0.4, 310.0, 22600.0, "CGMP-2135-6.3", "LOW"),
+            ("Clover Sonoma Dairy", "Milk", "US West", 98.1, 9.0, -0.8, 180.0, 16400.0, "CGMP-2135-6.1", "LOW"),
+            ("Califia Farms Direct", "Milk", "US West, US Central", 85.9, 29.0, 5.1, 1690.0, 12800.0, "CSOP-3510-4.3", "HIGH"),
+            ("Monin Gourmet Flavors", "Syrup", "All 4 Regions", 95.4, 18.0, 1.1, 210.0, 9400.0, "CSOP-3010-4.5", "LOW"),
+        ]
+        conn.executemany(
+            """
+            INSERT INTO supplier_metrics
+            (supplier_name, category, region_coverage, on_time_sla_pct, avg_lead_hours,
+             unit_cost_var_pct, monthly_expedite_usd, monthly_spend_usd, sop_ref, risk_tier)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            suppliers,
+        )
+
+    if conn.execute("SELECT COUNT(*) FROM equipment_maintenance").fetchone()[0] == 0:
+        tickets = [
+            ("PM-101", "toronto-king-west", "Toronto King West (#201)", "Canada & Northeast", "Oat Milk Chiller #2", "Compressor thermal drift above 5.0 C cap", "6.4 C (+1.4 C)", 145, 797.50, "CGMP-2135-6.1", "Aseptic Water Filtration & Cold-Chain", "HIGH", "OPEN"),
+            ("PM-102", "nyc-soho-flagship", "NYC SoHo Flagship (#203)", "Canada & Northeast", "Mazzer Burr Grinder #1", "RPM drop & burr heat warning under rush load", "1120 RPM (-18%)", 210, 1155.00, "CSOP-3010-4.3", "Bean Hopper Finger Guard & Burr Safety", "CRITICAL", "OPEN"),
+            ("PM-103", "downtown-flagship", "Downtown Flagship (#101)", "US West", "La Marzocco Boiler Line B", "Boiler pressure oscillation above 1.15 bar", "1.24 bar", 120, 660.00, "CSOP-3549-4.3", "Pressurized Steam-Wand Purge & Auto-Shutoff", "HIGH", "OPEN"),
+            ("PM-104", "chicago-loop", "Chicago Loop (#301)", "US Central", "Steam Wand Assembly #3", "Articulation seal wear & purge delay", "0.88 bar", 85, 467.50, "CSOP-3010-4.4", "Steam-Wand Articulation & Clearance", "MEDIUM", "OPEN"),
+            ("PM-105", "mexico-city-roma", "Mexico City Roma (#401)", "LATAM", "RO Water Filtration Skid", "TDS creeping near 140 ppm threshold", "134 ppm", 65, 325.00, "CGMP-2135-6.1", "Aseptic Water Filtration Baseline", "MEDIUM", "SCHEDULED"),
+            ("PM-106", "airport-express", "SFO Terminal 2 (#102)", "US West", "Hopper Level Sensor #1", "Intermittent optical read on Dark Roast", "94% confidence", 40, 220.00, "CSOP-3010-4.3", "Bean Hopper Guard & Calibration", "LOW", "OPEN"),
+        ]
+        conn.executemany(
+            """
+            INSERT INTO equipment_maintenance
+            (ticket_id, store_id, store_name, region, asset_name, issue_summary, metric_reading,
+             lost_cups_per_day, lost_rev_usd_day, sop_ref, sop_title, severity, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            tickets,
+        )
+
+    if conn.execute("SELECT COUNT(*) FROM subscription_accounts").fetchone()[0] == 0:
+        accounts = [
+            ("ACCT-NE-14", "Maple & Co. Workplaces", "Canada & Northeast", 18, 28400.0, -24.5, 38, "21 days", "HIGH", "PENDING"),
+            ("ACCT-LA-09", "Condesa Hospitality Group", "LATAM", 14, 19600.0, -19.2, 29, "34 days", "HIGH", "PENDING"),
+            ("ACCT-USW-03", "BayTech Campus Cafes", "US West", 26, 41200.0, -11.8, 12, "45 days", "WATCH", "PENDING"),
+            ("ACCT-USC-11", "Lakeshore Coworking", "US Central", 12, 16800.0, -14.0, 19, "28 days", "WATCH", "SCHEDULED"),
+            ("ACCT-NE-22", "Hudson Artisan Bakeries", "Canada & Northeast", 22, 33500.0, 6.4, 0, "112 days", "LOW", "HEALTHY"),
+            ("ACCT-USW-17", "Pacific Roaster Collective", "US West", 31, 48900.0, 9.1, 0, "140 days", "LOW", "HEALTHY"),
+        ]
+        conn.executemany(
+            """
+            INSERT INTO subscription_accounts
+            (account_id, account_name, region, shop_count, mrr_usd, consumption_delta_30d_pct,
+             overdue_ar_days, renewal_window, risk_tier, csm_status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            accounts,
+        )
+
+    if conn.execute("SELECT COUNT(*) FROM ui_preferences").fetchone()[0] == 0:
+        conn.execute("INSERT INTO ui_preferences (key, value) VALUES ('theme_mode', 'dark')")
 
 
 def randomize_telemetry_jitter():
@@ -390,6 +744,7 @@ def get_all_stores_telemetry() -> dict[str, dict[str, Any]]:
 
             result[store_id] = {
                 "store_name": s["store_name"],
+                "region": s["region"] if "region" in s.keys() and s["region"] else "US West",
                 "city": s["city"],
                 "address": s["address"],
                 "status": overall_status,
@@ -494,6 +849,195 @@ def get_purchase_orders(store_id: str | None = None) -> list[dict[str, Any]]:
         else:
             rows = conn.execute("SELECT * FROM purchase_orders ORDER BY created_at DESC").fetchall()
         return [dict(r) for r in rows]
+
+
+def get_monthly_spend_history(region: str | None = None) -> list[dict[str, Any]]:
+    """Return 6-month historical spend vs budget across regions."""
+    with get_connection() as conn:
+        if region and region.lower() != "all":
+            rows = conn.execute(
+                "SELECT * FROM monthly_spend_history WHERE LOWER(region) = LOWER(?) ORDER BY month_order ASC",
+                (region,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM monthly_spend_history ORDER BY month_order ASC, region ASC"
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def get_daily_consumption_history(region: str | None = None) -> list[dict[str, Any]]:
+    """Return 14-day daily consumption history across regions."""
+    with get_connection() as conn:
+        if region and region.lower() != "all":
+            rows = conn.execute(
+                "SELECT * FROM daily_consumption_history WHERE LOWER(region) = LOWER(?) ORDER BY day_offset ASC",
+                (region,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM daily_consumption_history ORDER BY day_offset ASC, region ASC"
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def get_store_onboarding() -> list[dict[str, Any]]:
+    """Return store onboarding & equipment provisioning pipeline."""
+    with get_connection() as conn:
+        rows = conn.execute("SELECT * FROM store_onboarding ORDER BY stage_index ASC, rollout_id ASC").fetchall()
+        return [dict(r) for r in rows]
+
+
+_ONBOARDING_STAGES = [
+    ("IoT Bin Kit Staging", 25, 1, 0, 0, 0, "STAGING"),
+    ("Espresso & Grinder Install", 55, 1, 1, 0, 0, "IN_PROGRESS"),
+    ("First Roast Shipment", 75, 1, 1, 1, 0, "IN_PROGRESS"),
+    ("Barista & SOP QA", 90, 1, 1, 1, 0, "READY_FOR_GO_LIVE"),
+    ("Go-Live Approved", 100, 1, 1, 1, 1, "ACTIVE"),
+]
+
+
+def advance_store_onboarding(rollout_id: str) -> dict[str, Any] | None:
+    """Advance an onboarding rollout one stage forward in SQLite."""
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM store_onboarding WHERE rollout_id = ?", (rollout_id,)
+        ).fetchone()
+        if not row:
+            return None
+        next_idx = min(len(_ONBOARDING_STAGES) - 1, int(row["stage_index"]) + 1)
+        stage, pct, iot, esp, roast, qa, status = _ONBOARDING_STAGES[next_idx]
+        conn.execute(
+            """
+            UPDATE store_onboarding
+            SET stage = ?, stage_index = ?, pct_complete = ?,
+                iot_kit_ready = ?, espresso_installed = ?, first_roast_shipped = ?,
+                barista_qa_passed = ?, status = ?
+            WHERE rollout_id = ?
+            """,
+            (stage, next_idx, pct, iot, esp, roast, qa, status, rollout_id),
+        )
+        conn.commit()
+        updated = conn.execute(
+            "SELECT * FROM store_onboarding WHERE rollout_id = ?", (rollout_id,)
+        ).fetchone()
+        return dict(updated) if updated else None
+
+
+def get_supplier_metrics() -> list[dict[str, Any]]:
+    """Return supplier SLA & expedite margin impact metrics."""
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM supplier_metrics ORDER BY on_time_sla_pct ASC, supplier_name ASC"
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def get_equipment_maintenance(region: str | None = None) -> list[dict[str, Any]]:
+    """Return preventive maintenance queue with lost-cup revenue & SOP links."""
+    with get_connection() as conn:
+        if region and region.lower() != "all":
+            rows = conn.execute(
+                "SELECT * FROM equipment_maintenance WHERE LOWER(region) = LOWER(?) ORDER BY lost_rev_usd_day DESC",
+                (region,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM equipment_maintenance ORDER BY lost_rev_usd_day DESC"
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def dispatch_maintenance_tech(ticket_id: str) -> dict[str, Any] | None:
+    """Mark a maintenance ticket as DISPATCHED in SQLite."""
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM equipment_maintenance WHERE ticket_id = ?", (ticket_id,)
+        ).fetchone()
+        if not row:
+            return None
+        conn.execute(
+            "UPDATE equipment_maintenance SET status = 'DISPATCHED' WHERE ticket_id = ?",
+            (ticket_id,),
+        )
+        conn.commit()
+        updated = conn.execute(
+            "SELECT * FROM equipment_maintenance WHERE ticket_id = ?", (ticket_id,)
+        ).fetchone()
+        return dict(updated) if updated else None
+
+
+def get_subscription_accounts(region: str | None = None) -> list[dict[str, Any]]:
+    """Return Coffee-as-a-Service franchise subscription health & churn risk."""
+    with get_connection() as conn:
+        if region and region.lower() != "all":
+            rows = conn.execute(
+                "SELECT * FROM subscription_accounts WHERE LOWER(region) = LOWER(?) ORDER BY consumption_delta_30d_pct ASC",
+                (region,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM subscription_accounts ORDER BY consumption_delta_30d_pct ASC"
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def update_subscription_csm_status(account_id: str, status: str = "OUTREACH_SCHEDULED") -> dict[str, Any] | None:
+    """Update CSM outreach status for an at-risk subscription account."""
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM subscription_accounts WHERE account_id = ?", (account_id,)
+        ).fetchone()
+        if not row:
+            return None
+        conn.execute(
+            "UPDATE subscription_accounts SET csm_status = ? WHERE account_id = ?",
+            (status, account_id),
+        )
+        conn.commit()
+        updated = conn.execute(
+            "SELECT * FROM subscription_accounts WHERE account_id = ?", (account_id,)
+        ).fetchone()
+        return dict(updated) if updated else None
+
+
+def get_ui_pref(key: str, default: str = "0") -> str:
+    """Read a persisted UI preference from SQLite."""
+    with get_connection() as conn:
+        row = conn.execute("SELECT value FROM ui_preferences WHERE key = ?", (key,)).fetchone()
+        return str(row["value"]) if row else default
+
+
+def set_ui_pref(key: str, value: str) -> str:
+    """Persist a UI preference in SQLite."""
+    with get_connection() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO ui_preferences (key, value) VALUES (?, ?)",
+            (key, str(value)),
+        )
+        conn.commit()
+        return str(value)
+
+
+def reset_demo_database() -> dict[str, Any]:
+    """Reset demo tables to clean seeded baseline without removing schema."""
+    with get_connection() as conn:
+        for tbl in (
+            "sensor_telemetry_logs",
+            "purchase_orders",
+            "inventory_items",
+            "stores",
+            "monthly_spend_history",
+            "daily_consumption_history",
+            "store_onboarding",
+            "supplier_metrics",
+            "equipment_maintenance",
+            "subscription_accounts",
+        ):
+            conn.execute(f"DELETE FROM {tbl}")
+        conn.commit()
+    init_db()
+    return {"status": "DEMO_DATABASE_RESET", "stores": len(STORES_SEED)}
 
 
 # Initialize DB automatically on import

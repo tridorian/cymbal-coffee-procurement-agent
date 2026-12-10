@@ -9,8 +9,8 @@
 Multi-demo **Gemini Enterprise** showcase for **Cymbal Coffee Roasters** (a synthetic **Coffee-as-a-Service** enterprise supplying **650+ coffee shops across North & South America**), deployed to GCP project **`gemini-ent-playground`** (`536372737225`, `us-central1`) and Gemini Enterprise engine **`cymbal-coffee-ge_1795523894616`** ([App Home](https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229?hl=en_US)).
 
 **Two-Act Story:**
-- **Act 1 — [Intelligent Procurement & IoT Automation](DEMO_SCRIPT.md):** 6-step *Sense -> Stream -> Reason -> Replenish -> Order -> Notify* loop across 5 Bay Area flagship stores + the **Live Fleet Command Center** (`Canvas` side panel).
-- **Act 2 — [Compliance & Packaging Workbench](docs/COMPLIANCE_DEMO_SCRIPT.md):** Governed human-in-the-loop SOP redlines, `CSOP-3510` / compostable-pod rule scans, `.docx` export, and **A2UI v1.0 over MCP** (`docs/A2UI_OVER_MCP.md`), isolated on its own Cloud Run service.
+- **Act 1 — [Intelligent Procurement & IoT Automation](DEMO_SCRIPT.md):** 6-step *Sense -> Stream -> Reason -> Replenish -> Order -> Notify* loop across **12 regional hubs in 4 regions** (`US West`, `Canada & Northeast`, `US Central`, `LATAM`) representing **650+ shops**, with 6-month historical trends, user-toggleable Light/Dark mode, auto-wake simulation (15-min idle spin-down), 5 business cards, and the **Live Fleet Command Center** (`Canvas` side panel).
+- **Act 2 — [Compliance & Operations Workbench](docs/COMPLIANCE_DEMO_SCRIPT.md):** Governed human-in-the-loop SOP redlines, Equipment SOP lookups (`CSOP-3010`, `CSOP-3549`, `CGMP-2135`), `.docx` export, **A2UI v1.0 over MCP** (`docs/A2UI_OVER_MCP.md`), and **Live Skills over MCP** (`docs/SKILLS_DEMO_GUIDE.md`) — 21 composable MCP tools reusable across Workflow Builder steps and future agents.
 
 ---
 
@@ -26,7 +26,7 @@ Multi-demo **Gemini Enterprise** showcase for **Cymbal Coffee Roasters** (a synt
   3. Switch back to the Control Panel to show `PO-CYMBAL-1001` generated live.
 
 ### Demo 2 (New): Compliance & Packaging Workbench — SEP-1865 MCP App
-- **When to use this demo:** Show quality, legal, and compliance teams how unstructured Word SOPs (`.docx`) become a governed Clause DB with **focused single-task inline chat cards** (clause redlines, review queue, rule impacts, store telemetry, PO confirmation) that expand on demand into the full 4-tab Workbench with live `.docx` export inside Gemini Enterprise — plus 4 general Cymbal Coffee Operations MCP tools (`list_cymbal_stores`, `get_store_inventory_status`, `lookup_supplier_catalog`, `submit_store_purchase_order`; 14 tools total).
+- **When to use this demo:** Show quality, legal, and compliance teams how unstructured Word SOPs (`.docx`) become a governed Clause DB with **focused single-task inline chat cards** (clause redlines, review queue, rule impacts, store telemetry, PO confirmation) that expand on demand into the full 4-tab Workbench with live `.docx` export inside Gemini Enterprise — plus 12-hub Cymbal Coffee Operations, Equipment SOPs, and **Live Skills over MCP** (`list_cymbal_skills`, `get_cymbal_skill`, `update_cymbal_skill`; 21 tools total).
 - **Launch in Gemini Enterprise:** [Open Cymbal Coffee App Home](https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229?hl=en_US) *(select **Cymbal Compliance & Packaging Workbench**)* · [GE Console](https://console.cloud.google.com/gemini-enterprise/locations/global/engines/cymbal-coffee-ge_1795523894616/agentic/agents?project=gemini-ent-playground)
 - **Full Walkthrough:** [docs/COMPLIANCE_DEMO_SCRIPT.md](docs/COMPLIANCE_DEMO_SCRIPT.md)
 - **Run it yourself (3 steps):**

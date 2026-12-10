@@ -14,7 +14,21 @@ import logging
 import re
 from typing import Any
 
-from app.database import get_all_stores_telemetry, get_purchase_orders
+from app.database import (
+    advance_store_onboarding,
+    dispatch_maintenance_tech,
+    get_all_stores_telemetry,
+    get_daily_consumption_history,
+    get_equipment_maintenance,
+    get_monthly_spend_history,
+    get_purchase_orders,
+    get_store_onboarding,
+    get_subscription_accounts,
+    get_supplier_metrics,
+    get_ui_pref,
+    set_ui_pref,
+    update_subscription_csm_status,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -37,12 +51,33 @@ CATEGORY_LABELS = {
     "syrup": "Syrup",
 }
 
+REGION_ORDER: tuple[str, ...] = (
+    "US West",
+    "Canada & Northeast",
+    "US Central",
+    "LATAM",
+)
+
+_REGION_ALIASES: dict[str, tuple[str, ...]] = {
+    "US West": ("us west", "west", "san francisco", "sf", "bay area", "california"),
+    "Canada & Northeast": ("canada", "northeast", "toronto", "montreal", "nyc", "new york", "soho"),
+    "US Central": ("us central", "central", "chicago", "austin", "texas", "midwest"),
+    "LATAM": ("latam", "latin america", "mexico", "bogota", "sao paulo", "colombia"),
+}
+
 _STORE_ALIASES = {
     "downtown-flagship": ("downtown", "flagship", "101"),
     "airport-express": ("airport", "sfo", "terminal", "102"),
     "financial-district": ("financial", "fidi", "california", "103"),
     "mission-roastery": ("mission", "roastery", "104"),
     "union-square": ("union", "powell", "105"),
+    "toronto-king-west": ("toronto", "king west", "201", "ontario"),
+    "montreal-old-port": ("montreal", "old port", "202", "quebec"),
+    "nyc-soho-flagship": ("nyc", "soho", "new york", "203"),
+    "chicago-loop": ("chicago", "loop", "301"),
+    "austin-domain": ("austin", "domain", "302"),
+    "mexico-city-roma": ("mexico", "roma", "cdmx", "401"),
+    "bogota-zona-t": ("bogota", "zona", "402"),
 }
 
 
@@ -126,6 +161,7 @@ def build_snapshot() -> dict[str, Any]:
     anomalies: list[dict[str, Any]] = []
     for store_id, store in raw.items():
         name = store.get("store_name", store_id)
+        region = store.get("region", "US West")
         bins: list[dict[str, Any]] = []
         for item_key, b in store.get("bins", {}).items():
             level = round(float(b["level_percent"]), 1)
@@ -135,6 +171,7 @@ def build_snapshot() -> dict[str, Any]:
             entry = {
                 "store_id": store_id,
                 "store": short_store_name(name),
+                "region": region,
                 "item_key": item_key,
                 "item_name": b["item_name"],
                 "category": b["category"],
@@ -167,6 +204,7 @@ def build_snapshot() -> dict[str, Any]:
                 "label": f"{short_store_name(name)} (#{store_number(name)})" if store_number(name) else short_store_name(name),
                 "full_name": name,
                 "number": store_number(name),
+                "region": region,
                 "city": store.get("city", ""),
                 "manager": store.get("store_manager") or "Store Manager",
                 "budget": budget,
@@ -184,8 +222,10 @@ def build_snapshot() -> dict[str, Any]:
         )
     all_bins = [b for s in stores for b in s["bins"]]
     pos = _safe_pos()
+    regions = _build_region_rollups(stores)
     snapshot = {
         "stores": stores,
+        "regions": regions,
         "bins": all_bins,
         "critical": sorted((b for b in all_bins if b["status"] == "CRITICAL"), key=lambda b: b["level"]),
         "warning": sorted((b for b in all_bins if b["status"] == "WARNING"), key=lambda b: b["level"]),
@@ -194,6 +234,7 @@ def build_snapshot() -> dict[str, Any]:
         "budget_total": round(sum(s["budget"] for s in stores), 2),
         "mtd_total": round(sum(s["mtd"] for s in stores), 2),
         "simulation": _safe_sim(),
+        "theme_mode": get_theme_mode(),
     }
     snapshot["low"] = sorted(
         (b for b in all_bins if b["status"] != "OPTIMAL"), key=lambda b: b["level"]
@@ -213,17 +254,91 @@ def _safe_pos() -> list[dict[str, Any]]:
         return []
 
 
+def _build_region_rollups(stores: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    by_region: dict[str, list[dict[str, Any]]] = {}
+    for st in stores:
+        by_region.setdefault(st.get("region", "US West"), []).append(st)
+    ordered = [r for r in REGION_ORDER if r in by_region] + [
+        r for r in by_region if r not in REGION_ORDER
+    ]
+    rollups: list[dict[str, Any]] = []
+    for reg in ordered:
+        reg_stores = by_region[reg]
+        reg_bins = [b for s in reg_stores for b in s["bins"]]
+        crit = sum(1 for b in reg_bins if b["status"] == "CRITICAL")
+        low = sum(1 for b in reg_bins if b["status"] == "WARNING")
+        mtd = round(sum(s["mtd"] for s in reg_stores), 2)
+        budget = round(sum(s["budget"] for s in reg_stores), 2)
+        status = "CRITICAL" if crit else ("WARNING" if low else "OPTIMAL")
+        rollups.append(
+            {
+                "region": reg,
+                "hub_count": len(reg_stores),
+                "bin_count": len(reg_bins),
+                "critical": crit,
+                "low": low,
+                "mtd": mtd,
+                "budget": budget,
+                "pct_used": round(100.0 * mtd / budget, 1) if budget else 0.0,
+                "status": status,
+            }
+        )
+    return rollups
+
+
+def find_region(ref: str | None) -> str | None:
+    """Resolve a region name or city/region keyword to one of REGION_ORDER."""
+    if not ref:
+        return None
+    text = ref.lower().strip()
+    for reg in REGION_ORDER:
+        if reg.lower() in text:
+            return reg
+    for reg, aliases in _REGION_ALIASES.items():
+        if any(a in text for a in aliases):
+            return reg
+    return None
+
+
+def get_theme_mode() -> str:
+    """Return persisted UI color mode ('light' or 'dark')."""
+    try:
+        val = get_ui_pref("theme_mode", "dark").lower().strip()
+        return "light" if val == "light" else "dark"
+    except Exception:
+        return "dark"
+
+
+def set_theme_mode(mode: str) -> str:
+    """Persist UI color mode ('light' or 'dark') in SQLite."""
+    normalized = "light" if str(mode).lower().strip() == "light" else "dark"
+    set_ui_pref("theme_mode", normalized)
+    return normalized
+
+
 def _safe_sim() -> dict[str, Any]:
     try:
-        from app.tools.telemetry import SIMULATION_STATE
+        from app.tools.telemetry import get_simulation_status
 
+        st = get_simulation_status()
         return {
-            "is_active": bool(SIMULATION_STATE.get("is_active")),
-            "orders": len(SIMULATION_STATE.get("simulated_orders", [])),
+            "is_active": bool(st.get("is_active")),
+            "manually_paused": bool(st.get("manually_paused")),
+            "idle_timeout_minutes": int(st.get("idle_timeout_minutes") or 15),
+            "orders": len(st.get("simulated_orders") or []),
+            "total_orders_processed": int(st.get("total_orders_processed") or 0),
+            "dashboard_url": str(st.get("dashboard_url") or ""),
         }
     except Exception as exc:  # pragma: no cover - defensive
         logger.debug("Simulation status unavailable: %s", exc)
-        return {"is_active": False, "orders": 0}
+        return {
+            "is_active": False,
+            "manually_paused": False,
+            "idle_timeout_minutes": 15,
+            "orders": 0,
+            "total_orders_processed": 0,
+            "dashboard_url": "",
+        }
 
 
 def find_store(snapshot: dict[str, Any], ref: str | None) -> dict[str, Any] | None:
@@ -294,3 +409,31 @@ def po_total(po: dict[str, Any]) -> float:
     if match:
         return float(match.group(1).replace(",", ""))
     return round(float(po.get("quantity_kg") or 0.0) * float(po.get("unit_price_usd") or 0.0), 2)
+
+
+__all__ = [
+    "CATEGORY_LABELS",
+    "REGION_ORDER",
+    "advance_store_onboarding",
+    "build_snapshot",
+    "dispatch_maintenance_tech",
+    "find_bin",
+    "find_region",
+    "find_store",
+    "get_daily_consumption_history",
+    "get_equipment_maintenance",
+    "get_monthly_spend_history",
+    "get_store_onboarding",
+    "get_subscription_accounts",
+    "get_supplier_metrics",
+    "get_theme_mode",
+    "level_status",
+    "lowest_bin",
+    "money",
+    "money0",
+    "po_total",
+    "set_theme_mode",
+    "short_store_name",
+    "store_number",
+    "update_subscription_csm_status",
+]

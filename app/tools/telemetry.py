@@ -1,17 +1,26 @@
 # Copyright 2026 Google LLC
 
 import datetime
+import os
 from typing import Any
 
-from app.database import get_all_stores_telemetry, update_sensor_level
+from app.database import (
+    get_all_stores_telemetry,
+    reset_demo_database,
+    update_sensor_level,
+)
 
 STORE_TELEMETRY = get_all_stores_telemetry()
 
 
 SIMULATION_STATE: dict[str, Any] = {
     "is_active": False,
+    "auto_wake": True,
+    "manually_paused": False,
     "started_at": None,
     "expires_at": None,
+    "last_activity_at": None,
+    "idle_timeout_seconds": 900,  # 15-minute idle spin-down
     "max_duration_seconds": 7200,  # 2 hours max
     "simulated_start_time": "06:30:00",
     "simulated_orders": [],
@@ -20,17 +29,22 @@ SIMULATION_STATE: dict[str, Any] = {
 
 
 def check_simulation_timeout() -> bool:
-    """Check if the simulation session has exceeded its 2-hour timeout and tick dynamic state."""
+    """Check if the simulation session has exceeded idle (15m) or max (2h) timeout and tick."""
     if not SIMULATION_STATE["is_active"]:
         return False
 
     now = datetime.datetime.now(datetime.UTC)
     expires_at = SIMULATION_STATE.get("expires_at")
+    last_activity = SIMULATION_STATE.get("last_activity_at")
+    idle_limit = int(SIMULATION_STATE.get("idle_timeout_seconds") or 900)
 
-    if expires_at and now > expires_at:
+    if (expires_at and now > expires_at) or (
+        last_activity and (now - last_activity).total_seconds() > idle_limit
+    ):
         SIMULATION_STATE["is_active"] = False
         SIMULATION_STATE["started_at"] = None
         SIMULATION_STATE["expires_at"] = None
+        SIMULATION_STATE["last_activity_at"] = None
         return False
 
     # Tick dynamic order simulation if active
@@ -38,8 +52,26 @@ def check_simulation_timeout() -> bool:
     return SIMULATION_STATE["is_active"]
 
 
+def touch_simulation_session() -> bool:
+    """Auto-wake coffee-sales simulation on active chat turns and refresh idle timer."""
+    now = datetime.datetime.now(datetime.UTC)
+    if SIMULATION_STATE.get("is_active"):
+        if not check_simulation_timeout():
+            if SIMULATION_STATE.get("auto_wake") and not SIMULATION_STATE.get("manually_paused"):
+                start_simulation(duration_minutes=60)
+                return True
+            return False
+        SIMULATION_STATE["last_activity_at"] = now
+        return True
+
+    if SIMULATION_STATE.get("auto_wake") and not SIMULATION_STATE.get("manually_paused"):
+        start_simulation(duration_minutes=60)
+        return True
+    return False
+
+
 def tick_simulation() -> None:
-    """Simulate continuous morning coffee orders depleting stock over time."""
+    """Simulate continuous morning coffee orders depleting stock across regional hubs."""
     if not SIMULATION_STATE["is_active"] or not SIMULATION_STATE.get("started_at"):
         return
 
@@ -53,8 +85,7 @@ def tick_simulation() -> None:
         "%I:%M %p"
     )
 
-    # Gradual morning consumption curve per store
-    # Downtown Flagship (#101) - Heavy morning rush
+    # Gradual morning consumption curve across lead regional hubs
     depletion_amount = min(75.0, round(simulated_minutes * 0.35, 1))
 
     new_df_beans = max(8.0, round(82.0 - depletion_amount, 1))
@@ -64,22 +95,24 @@ def tick_simulation() -> None:
     update_sensor_level("downtown-flagship", "dark-roast-beans", new_df_beans)
     update_sensor_level("downtown-flagship", "espresso-blend", new_df_espresso)
     update_sensor_level("downtown-flagship", "oat-milk", new_df_milk)
+    update_sensor_level("toronto-king-west", "oat-milk", max(10.0, round(22.0 - (depletion_amount * 0.15), 1)))
+    update_sensor_level("nyc-soho-flagship", "espresso-blend", max(12.0, round(26.5 - (depletion_amount * 0.18), 1)))
 
-    # Generate synthetic order event log items
+    # Generate synthetic order event log items across all 4 regions
     orders = SIMULATION_STATE.get("simulated_orders", [])
     if len(orders) < min(50, simulated_minutes // 2 + 1):
         order_types = [
-            ("16x Oat Milk Lattes", "downtown-flagship", -0.64, "oat-milk"),
-            ("12x Double Espresso Shots", "downtown-flagship", -0.36, "espresso-blend"),
-            ("8x Cold Brew Bottled", "airport-express", -0.40, "dark-roast-beans"),
-            ("20x Cappuccinos", "downtown-flagship", -0.80, "oat-milk"),
-            ("15x Drip Dark Roast", "downtown-flagship", -0.45, "dark-roast-beans"),
+            ("16x Oat Milk Lattes", "downtown-flagship", -0.64, "oat-milk", "ORD-USW"),
+            ("24x Maple Oat Cortados", "toronto-king-west", -0.72, "oat-milk", "ORD-CAN"),
+            ("18x Double Espresso Flights", "nyc-soho-flagship", -0.54, "espresso-blend", "ORD-NE"),
+            ("12x Cold Brew Carafes", "chicago-loop", -0.48, "cold-brew-concentrate", "ORD-USC"),
+            ("15x Single-Origin Pour Overs", "mexico-city-roma", -0.45, "dark-roast-beans", "ORD-LAT"),
         ]
         item = order_types[len(orders) % len(order_types)]
         orders.insert(
             0,
             {
-                "id": f"ORD-SF-{1000 + len(orders)}",
+                "id": f"{item[4]}-{1000 + len(orders)}",
                 "time": sim_time,
                 "description": item[0],
                 "store_id": item[1],
@@ -98,10 +131,13 @@ def start_simulation(duration_minutes: int = 60) -> dict[str, Any]:
     expires_at = now + datetime.timedelta(minutes=duration_minutes)
 
     SIMULATION_STATE["is_active"] = True
+    SIMULATION_STATE["manually_paused"] = False
     SIMULATION_STATE["started_at"] = now
+    SIMULATION_STATE["last_activity_at"] = now
     SIMULATION_STATE["expires_at"] = expires_at
-    SIMULATION_STATE["simulated_orders"] = []
-    SIMULATION_STATE["total_orders_processed"] = 0
+    if not SIMULATION_STATE.get("simulated_orders"):
+        SIMULATION_STATE["simulated_orders"] = []
+        SIMULATION_STATE["total_orders_processed"] = 0
 
     tick_simulation()
 
@@ -109,20 +145,44 @@ def start_simulation(duration_minutes: int = 60) -> dict[str, Any]:
         "status": "SIMULATION_STARTED",
         "duration_minutes": duration_minutes,
         "expires_at": expires_at.isoformat(),
+        "idle_timeout_minutes": int(SIMULATION_STATE.get("idle_timeout_seconds", 900) // 60),
         "max_timeout": "2 hours max",
     }
 
 
 def stop_simulation() -> dict[str, Any]:
-    """Stop synthetic demo simulation mode."""
+    """Stop/pause synthetic demo simulation mode (disables auto-wake until resumed)."""
     SIMULATION_STATE["is_active"] = False
+    SIMULATION_STATE["manually_paused"] = True
     SIMULATION_STATE["started_at"] = None
     SIMULATION_STATE["expires_at"] = None
-    return {"status": "SIMULATION_STOPPED"}
+    SIMULATION_STATE["last_activity_at"] = None
+    return {"status": "SIMULATION_STOPPED", "manually_paused": True}
+
+
+def pause_simulation() -> dict[str, Any]:
+    """Alias for stop_simulation() used by in-card presenter controls."""
+    return stop_simulation()
+
+
+def resume_simulation(duration_minutes: int = 60) -> dict[str, Any]:
+    """Clear manual pause and resume live coffee-sales simulation."""
+    SIMULATION_STATE["manually_paused"] = False
+    SIMULATION_STATE["auto_wake"] = True
+    return start_simulation(duration_minutes=duration_minutes)
+
+
+def reset_demo_session() -> dict[str, Any]:
+    """Reset SQLite demo data and restart a fresh simulation session."""
+    db_res = reset_demo_database()
+    SIMULATION_STATE["simulated_orders"] = []
+    SIMULATION_STATE["total_orders_processed"] = 0
+    sim_res = resume_simulation(duration_minutes=60)
+    return {"database": db_res, "simulation": sim_res}
 
 
 def get_simulation_status() -> dict[str, Any]:
-    """Get current simulation status and remaining time."""
+    """Get current simulation status, idle spin-down window, and optional dashboard URL."""
     is_active = check_simulation_timeout()
     remaining_seconds = 0
 
@@ -133,33 +193,46 @@ def get_simulation_status() -> dict[str, Any]:
 
     return {
         "is_active": is_active,
+        "auto_wake": bool(SIMULATION_STATE.get("auto_wake", True)),
+        "manually_paused": bool(SIMULATION_STATE.get("manually_paused", False)),
+        "idle_timeout_minutes": int(SIMULATION_STATE.get("idle_timeout_seconds", 900) // 60),
         "remaining_seconds": remaining_seconds,
         "expires_at": SIMULATION_STATE["expires_at"].isoformat()
         if is_active and SIMULATION_STATE.get("expires_at")
         else None,
+        "dashboard_url": os.getenv("DASHBOARD_URL", "").strip(),
         "simulated_orders": SIMULATION_STATE.get("simulated_orders", []),
         "total_orders_processed": SIMULATION_STATE.get("total_orders_processed", 0),
     }
 
 
+_STORE_ID_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "downtown-flagship": ("downtown", "101", "flagship", "market"),
+    "airport-express": ("airport", "sfo", "102", "express", "terminal"),
+    "financial-district": ("financial", "california", "103", "fidi"),
+    "mission-roastery": ("mission", "roastery", "104"),
+    "union-square": ("union", "powell", "105"),
+    "toronto-king-west": ("toronto", "king west", "201", "ontario"),
+    "montreal-old-port": ("montreal", "old port", "202", "quebec"),
+    "nyc-soho-flagship": ("nyc", "soho", "new york", "203", "mercer"),
+    "chicago-loop": ("chicago", "loop", "wabash", "301"),
+    "austin-domain": ("austin", "domain", "302", "texas"),
+    "mexico-city-roma": ("mexico", "roma", "cdmx", "401"),
+    "bogota-zona-t": ("bogota", "zona t", "402", "colombia"),
+}
+
+
 def resolve_store_id(store_id: str) -> str | None:
-    """Fuzzy-resolve store_id or store name to internal store key."""
+    """Fuzzy-resolve store_id or store name to internal store key across all 12 hubs."""
     if not store_id:
         return "downtown-flagship"
     s = store_id.lower().strip()
     all_stores = get_all_stores_telemetry()
     if s in all_stores:
         return s
-    if "downtown" in s or "101" in s or "flagship" in s:
-        return "downtown-flagship"
-    if "airport" in s or "sfo" in s or "102" in s or "express" in s:
-        return "airport-express"
-    if "financial" in s or "california" in s or "103" in s:
-        return "financial-district"
-    if "mission" in s or "roastery" in s or "104" in s:
-        return "mission-roastery"
-    if "union" in s or "powell" in s or "105" in s:
-        return "union-square"
+    for key, keywords in _STORE_ID_KEYWORDS.items():
+        if any(k in s for k in keywords):
+            return key
     return None
 
 

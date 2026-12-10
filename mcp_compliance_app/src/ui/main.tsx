@@ -241,7 +241,17 @@ function WorkbenchSurface({
   initialPayload,
   standaloneMode,
 }: WorkbenchSurfaceProps) {
-  const theme = useDocumentTheme();
+  const hostTheme = useDocumentTheme();
+  const [themeOverride, setThemeOverride] = useState<"light" | "dark" | null>(null);
+  const theme = themeOverride ?? hostTheme;
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setThemeOverride((prev) => ((prev ?? hostTheme) === "dark" ? "light" : "dark"));
+  }, [hostTheme]);
 
   const previewParams = useMemo(() => getPreviewQueryParams(), []);
 
@@ -1063,6 +1073,15 @@ function WorkbenchSurface({
         </div>
 
         <div className="wb-topbar-controls">
+          <button
+            type="button"
+            className="wb-topbar-btn"
+            onClick={toggleTheme}
+            title="Toggle Light or Dark mode"
+            aria-label="Toggle Light or Dark theme"
+          >
+            {theme === "dark" ? "Light Mode" : "Dark Mode"}
+          </button>
           <div className="wb-reviewer-pill" title="Active Compliance Reviewer">
             <span className="wb-reviewer-avatar" aria-hidden="true">
               {isVerifiedAuth ? getInitials(activeActor) : activePersona.initials}

@@ -20,7 +20,7 @@ describe("A2UI v1.0 over MCP", () => {
   });
   it("@path bindings resolve against live data", () => {
     const surf = new A2uiProcessor().process(buildSurface("fleet_alerts")).surfaces.get("fleet_alerts")!;
-    expect(resolveValue({ "@path": "/stores" }, surf.data)).toBe(5);
+    expect(resolveValue({ "@path": "/stores" }, surf.data)).toBe(12);
     expect(resolvePointer(surf.data, "/bins/0/percent")).toBeTypeOf("number");
   });
   it("server constructs with render_a2ui_surface registered", () => {
