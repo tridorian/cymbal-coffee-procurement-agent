@@ -36,6 +36,8 @@ import {
 } from "../data/types.js";
 import { generateRecompiledDocx } from "./docxGenerator.js";
 import { operationsStore } from "../data/operationsData.js";
+import { CYMBAL_CATALOG, CYMBAL_CATALOG_ID } from "../a2ui/catalog.js";
+import { SURFACES, RESOURCE_URIS, CATALOG_URI, buildSurface, type SurfaceName } from "../a2ui/surfaces.js";
 import {
   complianceStore,
   type ActorContext,
@@ -911,6 +913,43 @@ export function createComplianceMcpServer(
         },
       ],
     }),
+  );
+
+  // ---- Additive A2UI v1.0 over MCP (a2ui:// resources + render_a2ui_surface tool) ----
+  const A2UI_MIME = "application/a2ui+json";
+  server.registerResource("Cymbal A2UI catalog v1", CATALOG_URI, { mimeType: A2UI_MIME, description: "Cymbal custom A2UI v1.0 catalog (MetricTile, StatusPill, BinGauge, ClauseSummaryRow)." }, async (): Promise<ReadResourceResult> => ({
+    contents: [{ uri: CATALOG_URI, mimeType: A2UI_MIME, text: JSON.stringify(CYMBAL_CATALOG) }],
+  }));
+  for (const name of SURFACES) {
+    server.registerResource(`A2UI surface ${name}`, RESOURCE_URIS[name], { mimeType: A2UI_MIME, description: `A2UI v1.0 surface: ${name}` }, async (): Promise<ReadResourceResult> => ({
+      contents: [{ uri: RESOURCE_URIS[name], mimeType: A2UI_MIME, text: JSON.stringify(buildSurface(name)) }],
+    }));
+  }
+  registerAppTool(
+    server,
+    "render_a2ui_surface",
+    {
+      title: "Render A2UI v1.0 Surface",
+      description: "Returns an A2UI v1.0 surface (fleet_alerts, compliance_brief, quick_reorder) as an application/a2ui+json embedded resource plus text fallback.",
+      inputSchema: z.object({
+        surface: z.enum(SURFACES),
+        storeId: z.string().optional(),
+        documentId: z.string().optional(),
+      }),
+      annotations: READ_ONLY_ANNOTATIONS,
+      _meta: { ui: { resourceUri: WORKBENCH_RESOURCE_URI }, "org.a2ui/ui": { specVersion: "1.0", catalogId: CYMBAL_CATALOG_ID } },
+    },
+    async (args: { surface: SurfaceName; storeId?: string; documentId?: string }): Promise<CallToolResult> => {
+      const messages = buildSurface(args.surface, args);
+      const uri = RESOURCE_URIS[args.surface];
+      return {
+        content: [
+          { type: "text", text: `A2UI v1.0 surface '${args.surface}' (${messages.length} messages, catalog ${CYMBAL_CATALOG_ID}).` },
+          { type: "resource", resource: { uri, mimeType: A2UI_MIME, text: JSON.stringify(messages) } },
+        ],
+        structuredContent: { tool_name: "render_a2ui_surface", summary: `A2UI v1.0 surface ${args.surface}`, a2ui: { specVersion: "1.0", resourceUri: uri, catalogId: CYMBAL_CATALOG_ID, messages } },
+      } as CallToolResult;
+    },
   );
 
   return server;
