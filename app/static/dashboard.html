@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cymbal Coffee Roasters — Unified Demo Launcher Hub</title>
+  <title>Cymbal Coffee Roasters — Agentic Enterprise Showcase Portal</title>
   <style>
     :root, [data-theme="dark"] {
       --bg: #0b1117;
@@ -14,9 +14,13 @@
       --muted: #94a3b8;
       --accent: #10b981;
       --accent-hover: #059669;
+      --accent-soft: rgba(16, 185, 129, 0.14);
       --warn: #f59e0b;
       --danger: #ef4444;
       --blue: #3b82f6;
+      --blue-soft: rgba(59, 130, 246, 0.14);
+      --purple: #a78bfa;
+      --purple-soft: rgba(167, 139, 250, 0.14);
       --radius: 12px;
     }
 
@@ -29,9 +33,13 @@
       --muted: #475569;
       --accent: #059669;
       --accent-hover: #047857;
+      --accent-soft: #ecfdf5;
       --warn: #d97706;
       --danger: #dc2626;
       --blue: #2563eb;
+      --blue-soft: #eff6ff;
+      --purple: #6d28d9;
+      --purple-soft: #f5f3ff;
     }
 
     * { box-sizing: border-box; }
@@ -44,13 +52,13 @@
       color: var(--text);
       display: flex;
       justify-content: center;
-      padding: 32px 18px;
+      padding: 28px 18px 48px;
       transition: background 0.15s ease, color 0.15s ease;
     }
 
     .shell {
       width: 100%;
-      max-width: 960px;
+      max-width: 1120px;
       display: flex;
       flex-direction: column;
       gap: 18px;
@@ -58,10 +66,10 @@
 
     .header {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: space-between;
       flex-wrap: wrap;
-      gap: 12px;
+      gap: 14px;
     }
 
     .brand-kicker {
@@ -73,9 +81,10 @@
       margin-bottom: 4px;
     }
 
-    h1 { margin: 0; font-size: 22px; font-weight: 700; }
-    h2 { margin: 0 0 10px; font-size: 15px; font-weight: 700; }
-    .subtitle { margin: 4px 0 0; font-size: 13.5px; color: var(--muted); }
+    h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+    h2 { margin: 0 0 10px; font-size: 16px; font-weight: 700; }
+    h3 { margin: 0 0 6px; font-size: 14.5px; font-weight: 700; }
+    .subtitle { margin: 4px 0 0; font-size: 13.5px; color: var(--muted); line-height: 1.45; }
 
     .header-actions {
       display: flex;
@@ -100,6 +109,36 @@
     .status-dot.active { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
     .status-dot.paused { background: var(--warn); }
 
+    .portal-nav {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+
+    .portal-tab {
+      padding: 8px 14px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+
+    .portal-tab:hover { border-color: var(--accent); color: var(--text); }
+    .portal-tab.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .panel { display: none; flex-direction: column; gap: 16px; }
+    .panel.active { display: flex; }
+
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -107,25 +146,92 @@
       padding: 18px;
     }
 
-    .grid-2 {
+    .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 14px;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
     }
 
-    .launch-card {
+    .kpi-tile {
       background: var(--surface-muted);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 14px;
+      padding: 12px 14px;
+    }
+
+    .kpi-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+
+    .kpi-val {
+      margin-top: 4px;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .kpi-sub {
+      margin-top: 2px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 14px;
+    }
+
+    .act-card {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 15px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 10px;
+      gap: 12px;
     }
 
-    .launch-title { font-size: 14.5px; font-weight: 700; }
-    .launch-desc { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+    .act-card.planned {
+      border-style: dashed;
+    }
+
+    .act-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .badge-live { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); }
+    .badge-planned { background: var(--blue-soft); color: var(--blue); border: 1px dashed var(--blue); }
+    .badge-reuse { background: var(--purple-soft); color: var(--purple); border: 1px solid var(--purple); }
+
+    .launch-desc { font-size: 12.8px; color: var(--muted); line-height: 1.5; margin: 0; }
     .link-row { display: flex; flex-wrap: wrap; gap: 8px; }
 
     a.btn, button.btn {
@@ -152,14 +258,72 @@
     a.btn-primary:hover, button.btn-primary:hover { background: var(--accent-hover); }
     button.btn:hover, a.btn:hover { border-color: var(--accent); }
 
-    .prompt-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .diagram-card {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .diagram-frame {
+      background: #ffffff;
+      border-radius: 8px;
+      padding: 6px;
+      border: 1px solid var(--border);
+      cursor: zoom-in;
+      overflow: hidden;
+    }
+
+    .diagram-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 4px;
+    }
+
+    .pill-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .sec-pill {
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      color: var(--text);
+    }
+
+    .explorer-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .search-input {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      color: var(--text);
+      font-size: 13px;
+      min-width: 240px;
+      flex: 1;
+      max-width: 340px;
+    }
+
+    .chip-row, .prompt-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
     .tab-btn {
       padding: 6px 12px;
       border-radius: 999px;
       border: 1px solid var(--border);
       background: var(--surface-muted);
       color: var(--muted);
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
     }
@@ -169,7 +333,41 @@
       color: #ffffff;
     }
 
-    .prompt-list { display: flex; flex-direction: column; gap: 8px; }
+    .tool-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 10px;
+    }
+
+    .tool-card {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .tool-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .tool-name {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.2px;
+      font-weight: 700;
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    .tool-desc { font-size: 12px; color: var(--muted); line-height: 1.4; }
+    .tool-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+
+    .prompt-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
     .prompt-item {
       display: flex;
       align-items: center;
@@ -191,16 +389,50 @@
       gap: 10px;
     }
     .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
-    .muted-note { font-size: 12px; color: var(--muted); }
+    .muted-note { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+
+    .lightbox {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.85);
+      z-index: 999;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox-inner {
+      max-width: 1180px;
+      width: 100%;
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 12px;
+      position: relative;
+    }
+    .lightbox-inner img { width: 100%; height: auto; display: block; border-radius: 6px; }
+    .lightbox-close {
+      position: absolute;
+      top: -12px;
+      right: -12px;
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      border: 1px solid #cbd5e1;
+      background: #0f172a;
+      color: #ffffff;
+      font-weight: 700;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
   <main class="shell">
     <header class="header">
       <div>
-        <div class="brand-kicker">Cymbal Coffee Roasters · 650+ Shops · 12 Regional Hubs · 4 Regions</div>
-        <h1>Unified Gemini Enterprise Demo Launcher</h1>
-        <p class="subtitle">Backend auto-wakes on chat and spins down after 15 min idle. Launch any UI, script, or copy-paste prompt below.</p>
+        <div class="brand-kicker">Cymbal Coffee Roasters · 650+ Shops · 4 Regions · 12 Regional Hubs</div>
+        <h1>Cymbal Coffee Roasters — Agentic Enterprise Showcase</h1>
+        <p class="subtitle">One synthetic Coffee-as-a-Service enterprise connecting IoT procurement, regulated SOP compliance, live GE skills, and enterprise finance on Google Cloud + Gemini Enterprise.</p>
       </div>
       <div class="header-actions">
         <button id="themeToggleBtn" class="btn" type="button" onclick="toggleTheme()">Light Mode</button>
@@ -211,13 +443,50 @@
       </div>
     </header>
 
-    <section class="card">
-      <h2>1. Launch Demo UIs, Scripts & Repository</h2>
-      <div class="grid-2">
-        <article class="launch-card">
+    <nav class="portal-nav" aria-label="Showcase sections">
+      <button class="portal-tab active" type="button" data-portal-tab="company" onclick="switchPortalTab('company', this)">1. Meet Cymbal Coffee</button>
+      <button class="portal-tab" type="button" data-portal-tab="architecture" onclick="switchPortalTab('architecture', this)">2. Infrastructure &amp; Topology</button>
+      <button class="portal-tab" type="button" data-portal-tab="explorer" onclick="switchPortalTab('explorer', this)">3. Agent, Tool &amp; Skill Explorer</button>
+      <button class="portal-tab" type="button" data-portal-tab="prompts" onclick="switchPortalTab('prompts', this)">4. Presenter Prompts &amp; Controls</button>
+    </nav>
+
+    <!-- TAB 1: Meet Cymbal Coffee -->
+    <section id="panel-company" class="panel active">
+      <div class="card">
+        <h2>One Company, Three Connected Acts</h2>
+        <p class="muted-note">Cymbal Coffee Roasters supplies beans, milk, espresso hardware, and franchise governance to 650+ shops across US West, Canada &amp; Northeast, US Central, and LATAM. Every tool shares the same 12-hub, 7-supplier, and 6-franchise-account data spine.</p>
+        <div class="kpi-grid" style="margin-top: 14px;">
+          <div class="kpi-tile">
+            <div class="kpi-label">Network Footprint</div>
+            <div id="kpiRegions" class="kpi-val">4 / 12</div>
+            <div class="kpi-sub">Regions &amp; regional hubs (650+ shops)</div>
+          </div>
+          <div class="kpi-tile">
+            <div class="kpi-label">Bin Health</div>
+            <div id="kpiBins" class="kpi-val">-- / --</div>
+            <div class="kpi-sub">Healthy IoT bean &amp; milk hoppers</div>
+          </div>
+          <div class="kpi-tile">
+            <div class="kpi-label">MTD Fleet Spend</div>
+            <div id="kpiSpend" class="kpi-val">--</div>
+            <div class="kpi-sub">Live operational spend vs. budget</div>
+          </div>
+          <div class="kpi-tile">
+            <div class="kpi-label">Composable Surface</div>
+            <div class="kpi-val">35 + 12</div>
+            <div class="kpi-sub">35 live ADK/MCP tools + 12 Phase 2 Finance</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <article class="act-card">
           <div>
-            <div class="launch-title">Act 1: Procurement & Operations Agent (A2A / A2UI)</div>
-            <p class="launch-desc">Live 12-hub IoT telemetry, 6-month historical spend, Canvas Command Center, and 5 Coffee-as-a-Service business cards.</p>
+            <div class="act-head">
+              <h3>Act 1 · Procurement &amp; Fleet Ops</h3>
+              <span class="badge badge-live">Live</span>
+            </div>
+            <p class="launch-desc">ADK + A2A agent with 14 tools, 6-month history, 5 business cards (Morning Brief, Onboarding, Supplier SLA, Preventive Maintenance, Churn Risk), Light/Dark mode, and Canvas Command Center.</p>
           </div>
           <div class="link-row">
             <a class="btn btn-primary" href="https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229/r/agent/12250896375263118891" target="_blank" rel="noopener">Open Agent Chat</a>
@@ -225,70 +494,213 @@
           </div>
         </article>
 
-        <article class="launch-card">
+        <article class="act-card">
           <div>
-            <div class="launch-title">Act 2: Compliance & Operations Workbench (MCP App)</div>
-            <p class="launch-desc">21 composable MCP tools: CSOP-3510 redlines, Equipment SOP lookups (CSOP-3010/3549/CGMP-2135), `.docx` export, and A2UI v1.0 over MCP.</p>
+            <div class="act-head">
+              <h3>Act 2 · Compliance &amp; Skills</h3>
+              <span class="badge badge-live">Live</span>
+            </div>
+            <p class="launch-desc">SEP-1865 MCP App serving 21 composable tools: CSOP-3510 clause redlines, Equipment SOP lookups (CSOP-3010/3549/CGMP-2135), .docx export, A2UI v1.0 over MCP, and live skill:// patching.</p>
           </div>
           <div class="link-row">
             <a class="btn btn-primary" href="https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229?hl=en_US" target="_blank" rel="noopener">Open App Home</a>
             <a class="btn" href="https://github.com/tridorian/cymbal-coffee-procurement-agent/blob/main/docs/COMPLIANCE_DEMO_SCRIPT.md" target="_blank" rel="noopener">Act 2 Script</a>
+            <a class="btn" href="https://github.com/tridorian/cymbal-coffee-procurement-agent/blob/main/docs/SKILLS_DEMO_GUIDE.md" target="_blank" rel="noopener">Skills Guide</a>
           </div>
         </article>
 
-        <article class="launch-card">
+        <article class="act-card planned">
           <div>
-            <div class="launch-title">GE Skills & Skills Over MCP (Miss -&gt; Patch -&gt; Re-run)</div>
-            <p class="launch-desc">Uploadable `skills/*/SKILL.md` playbooks plus live `update_cymbal_skill` patching with zero redeploy.</p>
+            <div class="act-head">
+              <h3>Act 3 · Finance &amp; AR Suite</h3>
+              <span class="badge badge-planned">Phase 2 Blueprint</span>
+            </div>
+            <p class="launch-desc">Vertex AI Agent Engine multi-agent architecture: Executive Insights (AgentTool) coordinating AR &amp; Collections, Invoice &amp; Billing Audit (ar.approver guarded stg_credit_memos), and Finance Reporting.</p>
           </div>
           <div class="link-row">
-            <a class="btn btn-primary" href="https://console.cloud.google.com/gemini-enterprise/locations/global/engines/cymbal-coffee-ge_1795523894616/agentic/agents?project=gemini-ent-playground" target="_blank" rel="noopener">GE Agents Console</a>
-            <a class="btn" href="https://github.com/tridorian/cymbal-coffee-procurement-agent/blob/main/docs/SKILLS_DEMO_GUIDE.md" target="_blank" rel="noopener">Skills Guide</a>
-            <a class="btn" href="https://github.com/tridorian/cymbal-coffee-procurement-agent/tree/main/skills" target="_blank" rel="noopener">skills/</a>
+            <button class="btn" type="button" onclick="switchPortalTabByName('architecture')">View Topology</button>
+            <button class="btn" type="button" onclick="switchPortalTabByName('explorer', 'act3_finance')">View 12 Finance Tools</button>
           </div>
         </article>
+      </div>
 
-        <article class="launch-card">
+      <div class="card">
+        <div class="controls-row">
           <div>
-            <div class="launch-title">Repository, API Endpoints & Roadmap</div>
-            <p class="launch-desc">Shared REST `/api/operations/*` & ADK tools reusable across Workflow Builder steps and future agents.</p>
+            <h3>Repository &amp; Gemini Enterprise Quick Links</h3>
+            <div class="muted-note">Inspect source, skills packaging, A2UI Studio validation, and GE Engine configuration.</div>
           </div>
           <div class="link-row">
             <a class="btn btn-primary" href="https://github.com/tridorian/cymbal-coffee-procurement-agent" target="_blank" rel="noopener">GitHub Repo</a>
-            <a class="btn" href="https://github.com/tridorian/cymbal-coffee-procurement-agent/blob/main/README.md" target="_blank" rel="noopener">README</a>
-            <a class="btn" href="https://github.com/tridorian/cymbal-coffee-procurement-agent/blob/main/TODO.md" target="_blank" rel="noopener">TODO</a>
+            <a class="btn" href="https://console.cloud.google.com/gemini-enterprise/locations/global/engines/cymbal-coffee-ge_1795523894616/agentic/agents?project=gemini-ent-playground" target="_blank" rel="noopener">GE Agents Console</a>
+            <a class="btn" href="https://github.com/tridorian/cymbal-coffee-procurement-agent/tree/main/skills" target="_blank" rel="noopener">skills/ Catalog</a>
+            <a class="btn" href="https://github.com/tridorian/cymbal-coffee-procurement-agent/blob/main/TODO.md" target="_blank" rel="noopener">Roadmap (TODO.md)</a>
           </div>
-        </article>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2>2. One-Click Copy-Paste Demo Prompts</h2>
-      <div class="prompt-tabs">
-        <button class="tab-btn active" type="button" onclick="selectTab('act1', this)">Act 1: Fleet &amp; Business Cards</button>
-        <button class="tab-btn" type="button" onclick="selectTab('act2', this)">Act 2: Compliance &amp; Equipment SOPs</button>
-        <button class="tab-btn" type="button" onclick="selectTab('skills', this)">Live Skills (Miss -&gt; Patch)</button>
-      </div>
-      <div id="promptList" class="prompt-list"></div>
-    </section>
-
-    <section class="card">
-      <div class="controls-row">
-        <div>
-          <h2>3. Optional Presenter Controls</h2>
-          <div class="muted-note">Live coffee-sales sim auto-wakes on chat and spins down after 15 min idle. Use these only to pause or seed a crisis manually.</div>
         </div>
-        <div class="btn-row">
-          <button class="btn btn-primary" type="button" onclick="startDemoSession()">Wake Up Demo (60m)</button>
-          <button class="btn" type="button" onclick="stopDemoSession()">Pause Sim</button>
-          <button class="btn" type="button" onclick="triggerCrisis()">Trigger 12% SF Crisis</button>
-          <button class="btn" type="button" onclick="resetDemo()">Reset Demo Data</button>
+      </div>
+    </section>
+
+    <!-- TAB 2: Infrastructure & Topology -->
+    <section id="panel-architecture" class="panel">
+      <div class="card">
+        <h2>Google Cloud + Gemini Enterprise Architecture Diagrams</h2>
+        <p class="muted-note">Click either diagram to open a full-screen zoom view during live customer or engineering walkthroughs. Press Esc to close.</p>
+        <div class="grid-2" style="margin-top: 14px;">
+          <article class="diagram-card">
+            <div>
+              <h3>1. Unified Enterprise Infrastructure</h3>
+              <p class="muted-note">Shows Sources &amp; 12 Hubs -> GCP Project (`gemini-ent-playground`, Cloud Run + Agent Engine + SQLite/Cloud SQL + BigQuery) -> Gemini Enterprise consumption surface.</p>
+            </div>
+            <div class="diagram-frame" onclick="openLightbox('/static/images/cymbal-unified-architecture.png', 'Unified Enterprise Architecture')">
+              <img id="imgUnifiedArch" src="/static/images/cymbal-unified-architecture.png" alt="Cymbal Coffee Roasters Unified Enterprise Architecture" />
+            </div>
+          </article>
+
+          <article class="diagram-card">
+            <div>
+              <h3>2. Multi-Agent &amp; Composable Tool Topology</h3>
+              <p class="muted-note">Shows how Chat, MCP Apps, Workflow Builder, and Live Skills share one 1-Company Entity Spine across Acts 1, 2, and 3.</p>
+            </div>
+            <div class="diagram-frame" onclick="openLightbox('/static/images/cymbal-agent-tool-topology.png', 'Multi-Agent & Composable Tool Topology')">
+              <img id="imgAgentTopology" src="/static/images/cymbal-agent-tool-topology.png" alt="Cymbal Coffee Roasters Multi-Agent & Composable Tool Topology" />
+            </div>
+          </article>
+        </div>
+
+        <div class="pill-row" style="margin-top: 16px;">
+          <span class="sec-pill">IAM-Only A2A Backend (--no-iap)</span>
+          <span class="sec-pill">IAP Workforce SSO Portal</span>
+          <span class="sec-pill">WIF Keyless GitHub Actions CI/CD</span>
+          <span class="sec-pill">SEP-1865 Sandboxed MCP App CSP</span>
+          <span class="sec-pill">Read-Only BigQuery + Guarded stg_credit_memos</span>
+          <span class="sec-pill">Auto-Wake + 15m Idle Spin-Down</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Agent, Tool & Skill Explorer -->
+    <section id="panel-explorer" class="panel">
+      <div class="card">
+        <h2>Agent, Tool &amp; Skill Explorer (57 Capabilities)</h2>
+        <div class="explorer-toolbar">
+          <input id="toolSearchInput" class="search-input" type="search" placeholder="Filter by tool name, domain, or capability..." oninput="renderExplorer()" />
+          <div class="chip-row" id="explorerChips">
+            <button class="tab-btn active" type="button" data-cat="all" onclick="setExplorerCat('all', this)">All (57)</button>
+            <button class="tab-btn" type="button" data-cat="act1_adk" onclick="setExplorerCat('act1_adk', this)">Act 1 · ADK (14)</button>
+            <button class="tab-btn" type="button" data-cat="act1_rest" onclick="setExplorerCat('act1_rest', this)">Act 1 · REST (6)</button>
+            <button class="tab-btn" type="button" data-cat="act2_mcp" onclick="setExplorerCat('act2_mcp', this)">Act 2 · MCP (21)</button>
+            <button class="tab-btn" type="button" data-cat="skills" onclick="setExplorerCat('skills', this)">GE Skills (4)</button>
+            <button class="tab-btn" type="button" data-cat="act3_finance" onclick="setExplorerCat('act3_finance', this)">Act 3 · Finance (12)</button>
+          </div>
+        </div>
+        <div id="explorerCount" class="muted-note" style="margin-bottom: 10px;"></div>
+        <div id="explorerGrid" class="tool-grid"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: Presenter Prompts & Controls -->
+    <section id="panel-prompts" class="panel">
+      <div class="card">
+        <h2>One-Click Copy-Paste Demo Prompts</h2>
+        <div class="prompt-tabs">
+          <button class="tab-btn active" type="button" onclick="selectPromptTab('act1', this)">Act 1: Fleet &amp; Business Cards</button>
+          <button class="tab-btn" type="button" onclick="selectPromptTab('act2', this)">Act 2: Compliance &amp; Equipment SOPs</button>
+          <button class="tab-btn" type="button" onclick="selectPromptTab('skills', this)">Live Skills (Miss -&gt; Patch)</button>
+          <button class="tab-btn" type="button" onclick="selectPromptTab('workflow', this)">Workflow Builder Chains</button>
+        </div>
+        <div id="promptList" class="prompt-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="controls-row">
+          <div>
+            <h2>Optional Presenter Controls</h2>
+            <div class="muted-note">Live coffee-sales sim auto-wakes on chat and spins down after 15 min idle. Use these only to pause, seed a critical SF bean alert, or reset state manually.</div>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" type="button" onclick="startDemoSession()">Wake Up Demo (60m)</button>
+            <button class="btn" type="button" onclick="stopDemoSession()">Pause Sim</button>
+            <button class="btn" type="button" onclick="triggerCrisis()">Trigger 12% SF Crisis</button>
+            <button class="btn" type="button" onclick="resetDemo()">Reset Demo Data</button>
+          </div>
         </div>
       </div>
     </section>
   </main>
 
+  <div id="lightbox" class="lightbox" onclick="closeLightbox(event)">
+    <div class="lightbox-inner">
+      <button class="lightbox-close" type="button" onclick="closeLightbox()">X</button>
+      <img id="lightboxImg" src="" alt="Architecture diagram zoomed view" />
+    </div>
+  </div>
+
   <script>
+    const CAPABILITIES = [
+      // Act 1 ADK (14)
+      { cat: "act1_adk", name: "get_bin_telemetry", act: "Act 1 · ADK", reuse: true, desc: "Live bean, milk, and equipment telemetry across 12 regional hubs." },
+      { cat: "act1_adk", name: "generate_telemetry_chart", act: "Act 1 · ADK", reuse: false, desc: "Builds Vega-Lite fleet spend, stockout, and 6-month trend specs." },
+      { cat: "act1_adk", name: "simulate_sensor_event", act: "Act 1 · ADK", reuse: true, desc: "Injects live telemetry drop or anomaly event for demo scenarios." },
+      { cat: "act1_adk", name: "detect_equipment_anomalies", act: "Act 1 · ADK", reuse: true, desc: "Scans espresso boilers and grinders across hubs for pressure/temp faults." },
+      { cat: "act1_adk", name: "analyze_consumption_patterns", act: "Act 1 · ADK", reuse: true, desc: "Computes bin burn rate and hours-to-stockout runway per store." },
+      { cat: "act1_adk", name: "create_purchase_order", act: "Act 1 · ADK", reuse: true, desc: "Creates governed PO-CYMBAL-* replenishment order in SQLite." },
+      { cat: "act1_adk", name: "send_customer_notification", act: "Act 1 · ADK", reuse: true, desc: "Dispatches replenishment or compliance status updates to store contacts." },
+      { cat: "act1_adk", name: "notify_store_manager", act: "Act 1 · ADK", reuse: true, desc: "Alerts regional or flagship store managers of critical bin or PM events." },
+      { cat: "act1_adk", name: "get_executive_morning_brief", act: "Act 1 · ADK", reuse: true, desc: "Aggregates 4 regions, 12 hubs, MTD spend, and 6-month history." },
+      { cat: "act1_adk", name: "get_store_onboarding_pipeline", act: "Act 1 · ADK", reuse: true, desc: "Tracks new cafe rollouts across equipment & compliance SOP gates." },
+      { cat: "act1_adk", name: "get_supplier_sla_metrics", act: "Act 1 · ADK", reuse: true, desc: "Scores 7 strategic suppliers on OTIF %, lead time, and expedite cost." },
+      { cat: "act1_adk", name: "get_preventive_maintenance_queue", act: "Act 1 · ADK", reuse: true, desc: "Lists grinders/boilers due for service with mapped CSOP/CGMP IDs." },
+      { cat: "act1_adk", name: "get_subscription_churn_risk", act: "Act 1 · ADK", reuse: true, desc: "Surfaces at-risk franchise and B2B Coffee-as-a-Service accounts." },
+      { cat: "act1_adk", name: "lookup_equipment_sop_mapping", act: "Act 1 · ADK", reuse: true, desc: "Maps asset faults (PM-102, Boiler) to CSOP-3010/3549/CGMP-2135." },
+      // Act 1 REST (6)
+      { cat: "act1_rest", name: "GET /api/operations/brief", act: "Act 1 · REST", reuse: true, desc: "JSON executive morning brief endpoint consumed by portal & workflows." },
+      { cat: "act1_rest", name: "GET /api/operations/onboarding", act: "Act 1 · REST", reuse: true, desc: "JSON store rollout pipeline across 4 regions." },
+      { cat: "act1_rest", name: "GET /api/operations/suppliers", act: "Act 1 · REST", reuse: true, desc: "JSON supplier OTIF SLA & expedite margin telemetry." },
+      { cat: "act1_rest", name: "GET /api/operations/maintenance", act: "Act 1 · REST", reuse: true, desc: "JSON preventive maintenance queue & overdue asset alerts." },
+      { cat: "act1_rest", name: "GET /api/operations/churn", act: "Act 1 · REST", reuse: true, desc: "JSON franchise subscription renewal and churn risk dataset." },
+      { cat: "act1_rest", name: "GET /api/operations/equipment-sops", act: "Act 1 · REST", reuse: true, desc: "JSON equipment-to-CSOP/CGMP mapping lookup." },
+      // Act 2 MCP (21)
+      { cat: "act2_mcp", name: "open_compliance_workbench", act: "Act 2 · MCP", reuse: false, desc: "Opens the full 4-tab SEP-1865 Compliance & Operations Workbench." },
+      { cat: "act2_mcp", name: "list_review_queue", act: "Act 2 · MCP", reuse: true, desc: "Lists pending SOP clause redlines requiring quality/legal sign-off." },
+      { cat: "act2_mcp", name: "open_sop_document", act: "Act 2 · MCP", reuse: true, desc: "Opens structured sections and clause tree for CSOP-3510 / CGMP docs." },
+      { cat: "act2_mcp", name: "analyze_regulatory_impact", act: "Act 2 · MCP", reuse: true, desc: "Maps FDA/HACCP/CFIA rule updates to affected SOP clauses & partners." },
+      { cat: "act2_mcp", name: "search_requirements_register", act: "Act 2 · MCP", reuse: true, desc: "Queries food-safety & packaging regulatory requirements register." },
+      { cat: "act2_mcp", name: "propose_clause_edit", act: "Act 2 · MCP", reuse: true, desc: "Drafts governed track-changed redline proposal on a Clause DB item." },
+      { cat: "act2_mcp", name: "commit_clause_revision", act: "Act 2 · MCP", reuse: true, desc: "Commits human-approved clause edit into versioned audit log." },
+      { cat: "act2_mcp", name: "export_recompiled_docx", act: "Act 2 · MCP", reuse: true, desc: "Compiles approved Clause DB revisions into downloadable .docx SOP." },
+      { cat: "act2_mcp", name: "get_app_state", act: "Act 2 · MCP", reuse: true, desc: "Returns live compliance state, active theme mode, and audit counts." },
+      { cat: "act2_mcp", name: "reset_demo_data", act: "Act 2 · MCP", reuse: false, desc: "Restores initial SOP review queue and seeded store compliance state." },
+      { cat: "act2_mcp", name: "list_cymbal_stores", act: "Act 2 · MCP", reuse: true, desc: "Lists all 12 Cymbal regional hubs across 4 Americas regions." },
+      { cat: "act2_mcp", name: "get_store_inventory_status", act: "Act 2 · MCP", reuse: true, desc: "Focused MCP card showing bin stock levels for a selected regional hub." },
+      { cat: "act2_mcp", name: "lookup_supplier_catalog", act: "Act 2 · MCP", reuse: true, desc: "Queries certified bean, dairy, and packaging supplier SKUs & SLAs." },
+      { cat: "act2_mcp", name: "submit_store_purchase_order", act: "Act 2 · MCP", reuse: true, desc: "Submits governed replenishment PO from MCP app card." },
+      { cat: "act2_mcp", name: "lookup_equipment_sop", act: "Act 2 · MCP", reuse: true, desc: "Returns CSOP-3010-4.3/4.4, CSOP-3549-4.3, and CGMP-2135-6.1 lockout steps." },
+      { cat: "act2_mcp", name: "get_fleet_operations_brief", act: "Act 2 · MCP", reuse: true, desc: "Serves 12-hub executive fleet summary inside MCP Apps or Workflow Builder." },
+      { cat: "act2_mcp", name: "check_onboarding_equipment_compliance", act: "Act 2 · MCP", reuse: true, desc: "Verifies pre-launch grinder/boiler SOP compliance for new cafes." },
+      { cat: "act2_mcp", name: "list_cymbal_skills", act: "Act 2 · MCP", reuse: true, desc: "Lists live skill://cymbal/* playbooks and active semantic versions." },
+      { cat: "act2_mcp", name: "get_cymbal_skill", act: "Act 2 · MCP", reuse: true, desc: "Reads full markdown instructions for any named Cymbal skill." },
+      { cat: "act2_mcp", name: "update_cymbal_skill", act: "Act 2 · MCP", reuse: true, desc: "Hot-patches a skill instruction live over MCP without redeploying." },
+      { cat: "act2_mcp", name: "render_a2ui_surface", act: "Act 2 · MCP", reuse: false, desc: "Renders A2UI v1.0 declarative surfaces inside the SEP-1865 MCP iframe." },
+      // GE Skills (4)
+      { cat: "skills", name: "cymbal-compliance-redline-loop", act: "GE Skill", reuse: true, desc: "Guides Queue -> Propose Redline -> Commit -> Export .docx without skipping approvals." },
+      { cat: "skills", name: "cymbal-equipment-sop-triage", act: "GE Skill", reuse: true, desc: "Enforces CSOP-3010-4.3 power lockout verification before clearing PM-102 jams." },
+      { cat: "skills", name: "cymbal-expedite-margin-guard", act: "GE Skill", reuse: true, desc: "Guards expedite freight approvals against supplier SLA & unit-margin thresholds." },
+      { cat: "skills", name: "cymbal-onboarding-qa-gate", act: "GE Skill", reuse: true, desc: "Checks regional store launch readiness against equipment & CSOP gates." },
+      // Act 3 Finance Blueprint (12)
+      { cat: "act3_finance", name: "executive_insights_orchestrator", act: "Act 3 · AgentTool", reuse: true, desc: "Root Finance orchestrator delegating via ADK call-and-return AgentTool." },
+      { cat: "act3_finance", name: "get_ar_aging_summary", act: "Act 3 · BigQuery RO", reuse: true, desc: "Computes 30/60/90+ day AR aging buckets across franchise & B2B accounts." },
+      { cat: "act3_finance", name: "list_at_risk_accounts", act: "Act 3 · BigQuery RO", reuse: true, desc: "Flags franchise accounts with overdue balances matching churn signals." },
+      { cat: "act3_finance", name: "get_collections_queue", act: "Act 3 · BigQuery RO", reuse: true, desc: "Prioritizes AR follow-ups by balance exposure and contract tier." },
+      { cat: "act3_finance", name: "get_customer_payment_history", act: "Act 3 · BigQuery RO", reuse: true, desc: "Returns invoice settlement velocity and dispute history per account." },
+      { cat: "act3_finance", name: "audit_invoice_anomalies", act: "Act 3 · BigQuery RO", reuse: true, desc: "Detects duplicate charges, expedite surcharge mismatches, and tax variance." },
+      { cat: "act3_finance", name: "get_po_invoice_reconciliation", act: "Act 3 · BigQuery RO", reuse: true, desc: "Three-way match between PO-CYMBAL-* orders, receipts, and billed invoices." },
+      { cat: "act3_finance", name: "issue_credit_memo", act: "Act 3 · Guarded Write", reuse: true, desc: "Writes pending credit memo ONLY to stg_credit_memos; requires ar.approver role." },
+      { cat: "act3_finance", name: "get_revenue_by_region", act: "Act 3 · BigQuery RO", reuse: true, desc: "Breaks down Coffee-as-a-Service revenue across all 4 Americas regions." },
+      { cat: "act3_finance", name: "get_gross_margin_report", act: "Act 3 · BigQuery RO", reuse: true, desc: "Tracks roasted bean & expedite freight impact on regional gross margin." },
+      { cat: "act3_finance", name: "get_cash_flow_forecast", act: "Act 3 · BigQuery RO", reuse: true, desc: "Projects 90-day collections inflow vs. supplier AP commitments." },
+      { cat: "act3_finance", name: "get_audit_trail_events", act: "Act 3 · Firestore/Logs", reuse: true, desc: "Surfaces immutable Cloud Logging & Firestore approval trail for credit memos." }
+    ];
+
     const PROMPTS = {
       act1: [
         { label: "Executive Morning Brief (4 Regions + 6-Mo History)", text: "Show executive morning brief" },
@@ -310,30 +722,100 @@
         { label: "1. List Live Cymbal Skills over MCP", text: "List Cymbal skills over MCP" },
         { label: "2. Patch Skill After Agent Miss (v1.0 -> v1.1)", text: "Update cymbal-equipment-sop-triage skill to require CSOP-3010-4.3 power lockout verification before clearing PM-102 grinder jam" },
         { label: "3. Re-read Patched Skill & Triage PM-102", text: "Read cymbal-equipment-sop-triage skill and triage PM-102 at NYC SoHo" }
+      ],
+      workflow: [
+        { label: "Chain 1: Critical Bean Drop -> Supplier SLA -> Expedite PO", text: "Check bin telemetry for Downtown Flagship, verify supplier SLA metrics, and create an expedited PO if below 15%" },
+        { label: "Chain 2: Preventive Maintenance -> Equipment SOP Lockout", text: "Show preventive maintenance queue and look up CSOP-3010-4.3 lockout steps for every overdue grinder" },
+        { label: "Chain 3: New Hub Onboarding -> Compliance SOP Gate", text: "Check store onboarding pipeline and run onboarding equipment compliance for Toronto Harbourfront" }
       ]
     };
 
-    let currentTab = "act1";
+    let currentPromptTab = "act1";
+    let currentExplorerCat = "all";
     let pollTimer = null;
 
-    function toggleTheme() {
-      const root = document.documentElement;
-      const next = root.getAttribute("data-theme") === "light" ? "dark" : "light";
-      root.setAttribute("data-theme", next);
-      document.getElementById("themeToggleBtn").textContent = next === "light" ? "Dark Mode" : "Light Mode";
+    function applyTheme(theme) {
+      document.documentElement.setAttribute("data-theme", theme);
+      const btn = document.getElementById("themeToggleBtn");
+      if (btn) btn.textContent = theme === "light" ? "Dark Mode" : "Light Mode";
+      try { localStorage.setItem("cymbalTheme", theme); } catch {}
     }
 
-    function selectTab(tab, el) {
-      currentTab = tab;
-      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+    function toggleTheme() {
+      const next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+      applyTheme(next);
+    }
+
+    function switchPortalTab(tabName, btnEl) {
+      document.querySelectorAll(".portal-tab").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+      if (btnEl) btnEl.classList.add("active");
+      const panel = document.getElementById(`panel-${tabName}`);
+      if (panel) panel.classList.add("active");
+    }
+
+    function switchPortalTabByName(tabName, optionalCat) {
+      const btn = document.querySelector(`.portal-tab[data-portal-tab="${tabName}"]`);
+      switchPortalTab(tabName, btn);
+      if (optionalCat) {
+        const chip = document.querySelector(`#explorerChips .tab-btn[data-cat="${optionalCat}"]`);
+        setExplorerCat(optionalCat, chip);
+      }
+    }
+
+    function setExplorerCat(cat, el) {
+      currentExplorerCat = cat;
+      document.querySelectorAll("#explorerChips .tab-btn").forEach((b) => b.classList.remove("active"));
+      if (el) el.classList.add("active");
+      renderExplorer();
+    }
+
+    function renderExplorer() {
+      const q = (document.getElementById("toolSearchInput")?.value || "").trim().toLowerCase();
+      const filtered = CAPABILITIES.filter((c) => {
+        if (currentExplorerCat !== "all" && c.cat !== currentExplorerCat) return false;
+        if (!q) return true;
+        return (
+          c.name.toLowerCase().includes(q) ||
+          c.act.toLowerCase().includes(q) ||
+          c.desc.toLowerCase().includes(q)
+        );
+      });
+      const countEl = document.getElementById("explorerCount");
+      if (countEl) countEl.textContent = `Showing ${filtered.length} of ${CAPABILITIES.length} registered tools, routes, and skills.`;
+      const grid = document.getElementById("explorerGrid");
+      if (!grid) return;
+      grid.innerHTML = "";
+      for (const item of filtered) {
+        const card = document.createElement("article");
+        card.className = "tool-card";
+        const isPlanned = item.cat === "act3_finance";
+        card.innerHTML = `
+          <div class="tool-top">
+            <span class="tool-name">${item.name}</span>
+            <span class="badge ${isPlanned ? "badge-planned" : "badge-live"}">${item.act}</span>
+          </div>
+          <div class="tool-desc">${item.desc}</div>
+          <div class="tool-meta">
+            ${item.reuse ? '<span class="badge badge-reuse">Workflow Builder Reusable</span>' : ""}
+          </div>
+        `;
+        grid.appendChild(card);
+      }
+    }
+
+    function selectPromptTab(tab, el) {
+      currentPromptTab = tab;
+      document.querySelectorAll("#panel-prompts .prompt-tabs .tab-btn").forEach((b) => b.classList.remove("active"));
       if (el) el.classList.add("active");
       renderPrompts();
     }
 
     function renderPrompts() {
       const root = document.getElementById("promptList");
+      if (!root) return;
       root.innerHTML = "";
-      for (const item of PROMPTS[currentTab]) {
+      for (const item of PROMPTS[currentPromptTab]) {
         const row = document.createElement("div");
         row.className = "prompt-item";
         row.innerHTML = `<div><div class="prompt-label">${item.label}</div><div class="prompt-text">${item.text}</div></div>`;
@@ -342,7 +824,7 @@
         btn.type = "button";
         btn.textContent = "Copy";
         btn.onclick = async () => {
-          await navigator.clipboard.writeText(item.text);
+          try { await navigator.clipboard.writeText(item.text); } catch {}
           btn.textContent = "Copied!";
           setTimeout(() => { btn.textContent = "Copy"; }, 1200);
         };
@@ -350,6 +832,23 @@
         root.appendChild(row);
       }
     }
+
+    function openLightbox(src, alt) {
+      const lb = document.getElementById("lightbox");
+      const img = document.getElementById("lightboxImg");
+      img.src = src;
+      img.alt = alt;
+      lb.classList.add("open");
+    }
+
+    function closeLightbox(event) {
+      if (event && event.target && event.target.id !== "lightbox") return;
+      document.getElementById("lightbox").classList.remove("open");
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") document.getElementById("lightbox").classList.remove("open");
+    });
 
     async function fetchTelemetry() {
       try {
@@ -369,9 +868,35 @@
           dot.className = "status-dot";
           lbl.textContent = "Standby (auto-wakes on chat)";
         }
+
+        const stores = data.stores || [];
+        let totalBins = 0;
+        let healthyBins = 0;
+        for (const s of stores) {
+          for (const b of (s.bins || [])) {
+            totalBins += 1;
+            if ((b.level_percent || 0) > 30) healthyBins += 1;
+          }
+        }
+        if (totalBins > 0) {
+          document.getElementById("kpiBins").textContent = `${healthyBins} / ${totalBins}`;
+        }
       } catch {
         document.getElementById("statusLabel").textContent = "Standby";
       }
+
+      try {
+        const briefRes = await fetch("/api/operations/brief");
+        if (briefRes.ok) {
+          const brief = await briefRes.json();
+          if (brief.mtd_spend_usd !== undefined) {
+            document.getElementById("kpiSpend").textContent = `$${Number(brief.mtd_spend_usd).toLocaleString()}`;
+          }
+          if (brief.hub_count && brief.region_count) {
+            document.getElementById("kpiRegions").textContent = `${brief.region_count} / ${brief.hub_count}`;
+          }
+        }
+      } catch {}
     }
 
     async function startDemoSession() {
@@ -405,6 +930,11 @@
       if (!document.hidden) fetchTelemetry();
     });
 
+    try {
+      const saved = localStorage.getItem("cymbalTheme");
+      if (saved === "light" || saved === "dark") applyTheme(saved);
+    } catch {}
+    renderExplorer();
     renderPrompts();
     fetchTelemetry();
     startPolling();
