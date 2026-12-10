@@ -17,6 +17,7 @@ LOCAL_TESTER = REPO / "local_tester"
 
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(LOCAL_TESTER))
+sys.path.insert(0, str(REPO / "scripts"))
 
 
 class _StubFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
@@ -60,6 +61,12 @@ def main() -> int:
     failed = {k: v for k, v in res.items() if not v.get("ok")}
     assert not failed, f"Studio schema failures: {failed}"
     print(f"[preflight] studio schema validation: {len(res)}/{len(res)} OK")
+
+    # 2b. Validate skills/*/SKILL.md frontmatter
+    import package_gemini_skills
+
+    skill_dirs = package_gemini_skills.validate_skills()
+    print(f"[preflight] skills/*/SKILL.md validation: {len(skill_dirs)} OK")
 
     # 3. Run pytest on all non-ADK unit tests
     _setup_stubs()
