@@ -286,3 +286,13 @@ try:
 except Exception as e:
     pass
 ```
+
+## Production Hardening & Gemini Enterprise A2A Guardrails
+
+- **Pin `a2a-sdk` `0.3.x` + `use_legacy=True`:** Gemini Enterprise currently speaks A2A v0.3 (`message/stream` and `message/send`). When customizing ADK's A2A executor, pass `use_legacy=True` so custom event shapes continue working cleanly.
+- **Keep `/.well-known/agent-card.json` Static:** Serve a static dict rather than introspecting the agent at startup, which can hang Cloud Run cold starts.
+- **Stream Working Lines + Single Artifact Answer:** Emit short progress updates (`TS_WORKING` status) into Gemini Enterprise's Thinking panel, hold final answer text, and emit it **once** as a single `TaskArtifactUpdateEvent` so GE does not render duplicate responses.
+- **Strip `Part.part_metadata` in `before_model`:** Gemini Enterprise file/photo uploads can attach `part_metadata`, which Vertex AI rejects with HTTP 400 unless stripped before model invocation.
+- **Cloud Run Frontend Routing Rules:** Never use `/healthz` (Google's frontend intercepts paths ending in `z`) — use `/health`. Always pass `-d ''` on empty `POST` requests to avoid HTTP 411.
+- **429 Resilience & Timeouts:** Under parallel fan-out on `gemini-3.8-flash` (global), configure `FallbackModel` (triggering only on 429) and enforce a `120 s` per-call HTTP timeout.
+- **Non-Blocking Agent Flow Tracing:** Use ADK callbacks (`before/after_model`, `before/after_tool`, errors) updating an in-memory turn dict under `threading.RLock()`, flushed every `600 ms` on a background thread (`TRACE_SINK=sqlite|firestore|jsonl`), with an explicit `TOOL_NODES` map and deterministic `uuid5` `contextId` for multi-agent drill-down.
