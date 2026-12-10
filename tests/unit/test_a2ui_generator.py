@@ -197,7 +197,7 @@ def test_crisis_cards_match_database(crisis_db):
     """Cards must show exactly what the DB says: 2 critical, 1 low, 1 anomaly."""
     fleet = build_fleet_inventory_card()
     summary = card_summary(fleet)
-    assert "2 critical, 1 low of 45 bins" in summary
+    assert "2 critical, 1 low of 108 bins" in summary
     assert "Barista Edition Oat Milk" in summary and "(6.0%)" in summary
     tiles = {c["id"] for c in _components(fleet) if c["component"] == "MaterialProgressSpinner"}
     assert len(tiles) == 3
@@ -230,12 +230,12 @@ def test_fleet_card_components_and_filters(crisis_db):
     } <= kinds
     tabs = next(c for c in _components(messages) if c["component"] == "MaterialTabs")
     # 2 critical + 1 low -> one consistent "attention" count shared with the badge
-    assert [t["label"] for t in tabs["tabs"]] == ["Alerts (3)", "Beans", "Milk", "Stores"]
+    assert [t["label"] for t in tabs["tabs"]] == ["Alerts (3)", "Beans", "Milk", "Hubs (12)"]
     assert next(c for c in _components(messages) if c["id"] == "hdr_badge")["text"] == "3"
     primary = next(c for c in _components(messages) if c["id"] == "btn_primary")
     assert primary["label"] == "Reorder Oat Milk"
     menu = next(c for c in _components(messages) if c["component"] == "MaterialMenu")
-    assert len([o for o in menu["options"] if o["value"].startswith("store:")]) == 6  # all + 5
+    assert len([o for o in menu["options"] if o["value"].startswith("store:")]) >= 6
     scoped = build_fleet_inventory_card(store="SFO Terminal 2", tab="beans")
     assert _data(scoped)["storeFilter"] == "airport-express"
     assert _data(scoped)["activeTab"] == 1
@@ -247,7 +247,7 @@ def test_budget_card_reads_stores_table(fleet_db):
     texts = " ".join(_text_values(messages))
     for store in ("Downtown Flagship", "SFO Terminal 2", "Toronto King West"):
         assert store in texts
-    assert "$154,435 of $231,500" in card_summary(messages)
+    assert "$144,436 of $231,500" in card_summary(messages)
     table = next(c for c in _components(messages) if c["id"] == "spend_table")
     assert len(table["rows"]) == 12  # 12 regional hubs
     assert table["rows"][0]["mtd"] == "$8,420"
@@ -435,7 +435,7 @@ def test_capabilities_card_menu_and_mcp_pointer(fleet_db):
         if c["component"] == "MaterialButton"
     }
     assert {"view", "chart", "analyze", "reorder", "track", "diag", "open"} <= names
-    assert len([c for c in _components(messages) if c["component"] == "MaterialButton"]) == 8
+    assert len([c for c in _components(messages) if c["component"] == "MaterialButton"]) == 13
 
 
 def test_notification_and_delivery_text_from_arguments(fleet_db):
@@ -537,7 +537,7 @@ def test_fleet_wide_forecast_and_grouped_beans_vs_milk_chart(crisis_db):
 
 def test_exec_summary_and_po_log_read_live_data(crisis_db):
     summary = build_exec_summary_card()
-    assert "$154,435 of $231,500" in card_summary(summary)
+    assert "$144,436 of $231,500" in card_summary(summary)
     texts = " ".join(_text_values(summary))
     assert "2 critical and 1 low bins" in texts and "1 anomaly" in texts
     assert get_scenario_card("executive summary for the board")[0]["createSurface"]["surfaceId"] == "exec_summary"

@@ -437,7 +437,7 @@ def build_fleet_inventory_card(
     scope_name = scope["label"] if scope else (reg_scope or "Fleet")
     s = _Surface("fleet_inventory")
     if status == "OPTIMAL":
-        subtitle = f"All {len(bins)} bins above 30% across {len(snap['stores'])} hubs (4 regions)."
+        subtitle = f"All {len(bins)} bins above 30% across {len(snap['stores'])} hubs (4 regions) - nothing needs action."
     else:
         subtitle = (
             f"{len(crit)} critical, {len(low) - len(crit)} low of "
@@ -1311,6 +1311,9 @@ def build_capabilities_card(compliance_ref: str | None = None) -> list[dict[str,
         ("sla", "Supplier SLA", "view_supplier_sla", "Show supplier SLA and margin impact", "local_shipping"),
         ("maint", "Maintenance & SOPs", "view_maintenance", "Show preventive maintenance and equipment SOPs", "build_circle"),
         ("churn", "Churn risk", "view_churn", "Show subscription renewal and churn risk", "trending_down"),
+        ("burn", "Burn rate forecast", "analyze_all_all", "Analyze consumption and runway", "trending_down"),
+        ("track", "Delivery tracking", "track_po_latest", "Track my latest delivery", "local_shipping"),
+        ("diag", "Equipment scan", "diag_all", "Run equipment diagnostics", "build_circle"),
         ("reorder", "Reorder form", "reorder_form_all_all", "Open the reorder form", "shopping_cart"),
         ("canvas", "Command Center", "open_canvas_fleet", "Open the full fleet command center", "space_dashboard"),
     ]
@@ -1758,7 +1761,7 @@ def _match_intent(q: str, query: str, text: str, snap: dict[str, Any]) -> list[d
         return build_exec_morning_brief_card(region=reg)
     if has("onboarding", "provisioning", "new store", "new shop", "go-live", "go live", "rollout"):
         return build_store_onboarding_card()
-    if has("supplier sla", "sla", "expedite", "surcharge", "margin impact", "vendor performance"):
+    if has("supplier sla", "sla", "expedite surcharge", "expedite fee", "margin impact", "vendor performance"):
         return build_supplier_sla_card()
     if has("preventive maintenance", "maintenance", "lost cup", "revenue at risk", "dispatch tech", "uptime"):
         return build_preventive_maintenance_card(region=reg)

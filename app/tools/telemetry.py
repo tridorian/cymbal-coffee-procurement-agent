@@ -80,6 +80,8 @@ def tick_simulation() -> None:
 
     # Map 1 real second -> 1.5 simulated minutes of morning rush
     simulated_minutes = int(elapsed_seconds * 1.5)
+    if simulated_minutes < 1:
+        return
     base_time = datetime.datetime.combine(datetime.date.today(), datetime.time(6, 30))
     sim_time = (base_time + datetime.timedelta(minutes=simulated_minutes)).strftime(
         "%I:%M %p"

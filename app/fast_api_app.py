@@ -334,7 +334,7 @@ def api_create_po() -> dict:
 def api_reset_telemetry() -> dict:
     from app.tools.telemetry import reset_demo_session
 
-    return reset_demo_session()
+    return {"status": "reset", **reset_demo_session()}
 
 
 @app.get("/api/operations/brief")
