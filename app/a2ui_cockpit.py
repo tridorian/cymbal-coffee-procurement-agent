@@ -113,16 +113,52 @@ def build_fleet_canvas_cockpit_card(store_id: str | None = None) -> list[dict[st
         desc = f"All {total_bins} bins healthy across {len(snap['stores'])} stores. MTD spend {money0(snap['mtd_total'])} of {money0(snap['budget_total'])}."
 
     subtitle = (
-        f"{len(snap['stores'])} stores | {total_bins} bins | {crit} critical | {low} low | "
+        f"{len(snap['stores'])} Bay Area flagships (650+ shop network) | {total_bins} bins | {crit} urgent | {low} low | "
         f"{anomalies} anomalies | MTD {money0(snap['mtd_total'])} / {money0(snap['budget_total'])} ({used_pct}%)"
     )
 
+    lowest_bins = sorted(
+        [(st, min(st["bins"], key=lambda x: x["level"])) for st in snap["stores"]],
+        key=lambda pair: pair[1]["level"],
+    )
+    gauges: list[float] = []
+    gauge_tiles: list[dict[str, Any]] = []
+    for idx, (st, b) in enumerate(lowest_bins):
+        gauges.append(round(float(b["level"]), 1))
+        short_st = _store_short(st["name"])
+        short_item = (
+            b["item_name"]
+            .replace("Barista Edition ", "")
+            .replace("Organic ", "")
+            .replace("Signature ", "")
+        )
+        tile_id = f"ov_tile_{idx}"
+        col_id = f"ov_tile_col_{idx}"
+        st_id = f"ov_tile_st_{idx}"
+        sp_id = f"ov_tile_sp_{idx}"
+        lbl_id = f"ov_tile_lbl_{idx}"
+        gauge_tiles.extend(
+            [
+                {"id": tile_id, "component": "MaterialCard", "appearance": "outlined", "children": [col_id]},
+                {"id": col_id, "component": "MaterialColumn", "align": "center", "children": [st_id, sp_id, lbl_id]},
+                {"id": st_id, "component": "MaterialText", "text": _ascii_text(short_st), "usageHint": "caption"},
+                {
+                    "id": sp_id,
+                    "component": "MaterialProgressSpinner",
+                    "mode": "determinate",
+                    "value": {"path": f"/gauges/{idx}"},
+                    "diameter": 46,
+                    "color": "warn" if b["level"] <= 15 else ("accent" if b["level"] <= 30 else "primary"),
+                    "ariaLabel": _ascii_text(f"{short_st} {short_item}"),
+                },
+                {"id": lbl_id, "component": "MaterialText", "text": _ascii_text(short_item), "usageHint": "caption"},
+            ]
+        )
+
     lowest_rows = []
-    for st in snap["stores"]:
-        b = min(st["bins"], key=lambda x: x["level"])
+    for st, b in lowest_bins:
         runway = "99+ h" if b["hours_left"] >= 99 else f"{b['hours_left']:.1f} h"
         lowest_rows.append({"store": _store_short(st["name"]), "bin": _ascii_text(b["item_name"]), "level": f"{b['level']:.1f}%", "runway": runway, "status": str(b["status"])})
-    lowest_rows.sort(key=lambda r: float(r["level"].rstrip("%")))
 
     cold = sorted([b for b in snap["bins"] if b["category"] in ("milk", "concentrate")], key=lambda b: b["temp_c"], reverse=True)[:6]
     spend_rows = [
@@ -150,13 +186,15 @@ def build_fleet_canvas_cockpit_card(store_id: str | None = None) -> list[dict[st
         {"id": "hdr_title", "component": "MaterialText", "text": "Live Fleet Command Center", "usageHint": "h2"},
         {"id": "hdr_sub", "component": "MaterialText", "text": _ascii_text(subtitle), "usageHint": "caption"},
         {"id": "kpis", "component": "MaterialRow", "style": {"gap": "10px"}, "children": ["kpi_crit", "kpi_low", "kpi_ok", "kpi_spend"]},
-        *_kpi_card("kpi_crit", "Critical (<=15%)", "kpi_crit_v", str(crit), "kpi_crit_l"),
+        *_kpi_card("kpi_crit", "Reorder now (<=15%)", "kpi_crit_v", str(crit), "kpi_crit_l"),
         *_kpi_card("kpi_low", "Low (<=30%)", "kpi_low_v", str(low), "kpi_low_l"),
         *_kpi_card("kpi_ok", "Healthy bins", "kpi_ok_v", f"{healthy}/{total_bins}", "kpi_ok_l"),
         *_kpi_card("kpi_spend", "MTD spend", "kpi_spend_v", f"{money0(snap['mtd_total'])} ({used_pct}%)", "kpi_spend_l"),
         {"id": "tabs", "component": "MaterialTabs", "activeTab": {"path": "/activeTab"}, "tabs": [{"label": "Overview", "content": "tab_overview"}, {"label": "Cold Chain", "content": "tab_cold"}, {"label": "Spend", "content": "tab_spend"}, {"label": f"PO Log ({len(po_rows)})", "content": "tab_pos"}]},
-        {"id": "tab_overview", "component": "MaterialColumn", "style": {"gap": "12px"}, "children": ["ov_chart", "ov_tbl"]},
-        {"id": "ov_chart", "component": "VegaChart", "height": 230, "spec": {"path": "/charts/fleet_bars"}},
+        {"id": "tab_overview", "component": "MaterialColumn", "style": {"gap": "12px"}, "children": ["ov_gauges", "ov_chart", "ov_tbl"]},
+        {"id": "ov_gauges", "component": "MaterialGridList", "cols": 3, "rowHeight": "138px", "gutterSize": "8px", "children": [f"ov_tile_{i}" for i in range(len(lowest_bins))]},
+        *gauge_tiles,
+        {"id": "ov_chart", "component": "VegaChart", "height": 220, "spec": {"path": "/charts/fleet_bars"}},
         {"id": "ov_tbl", "component": "MaterialTable", "caption": "Lowest bin per store", "columns": [{"header": "Store", "field": "store"}, {"header": "Lowest Bin", "field": "bin"}, {"header": "Level", "field": "level"}, {"header": "Runway", "field": "runway"}, {"header": "Status", "field": "status"}], "rows": {"path": "/lowest_rows"}},
         {"id": "tab_cold", "component": "MaterialColumn", "style": {"gap": "10px"}, "children": ["cold_hdr", *[f"cold_row_{i}" for i in range(len(cold))], "anom_hdr", "anom_body"]},
         {"id": "cold_hdr", "component": "MaterialText", "text": "Warmest refrigerated bins (5.0 C cap)", "usageHint": "subtitle1"},
@@ -187,6 +225,7 @@ def build_fleet_canvas_cockpit_card(store_id: str | None = None) -> list[dict[st
 
     data = {
         "activeTab": 0,
+        "gauges": gauges,
         "charts": {"fleet_bars": _fleet_bars_spec(snap), "budget_chart": _budget_chart_spec(snap)},
         "lowest_rows": lowest_rows,
         "spend_rows": spend_rows,

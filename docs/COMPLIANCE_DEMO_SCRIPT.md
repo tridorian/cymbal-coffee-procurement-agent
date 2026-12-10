@@ -1,7 +1,9 @@
 # Cymbal Coffee Roasters — Compliance & Packaging Workbench
-## Demo 2 (New): 15-Minute Live Gemini Enterprise Walkthrough
+## Act 2: Governed Back-Office Operations & Compliance (15-Minute Walkthrough)
 
-> **Demo 2 (New):** This guide covers the **Cymbal Compliance & Packaging Workbench** (MCP App) running alongside **Demo 1 (Existing): Cymbal Coffee Procurement & Inventory Automation** (see [DEMO_SCRIPT.md](../DEMO_SCRIPT.md), which remains completely intact).
+> **Two-Act Cymbal Coffee Roasters Story (Act 2 of 2):** In **Act 1** ([DEMO_SCRIPT.md](../DEMO_SCRIPT.md)), **Cymbal Coffee Roasters** ("Coffee-as-a-Service", **650+ coffee shops across North & South America**) automated front-of-house IoT procurement and live fleet telemetry.
+> **Act 2 (This Guide)** tackles the **back-office scaling bottleneck**: as Cymbal launches retail club-store multipacks (`ClubMart`) and adapts to EU compostable pod rules across oat milk and pod lines, manual Word SOPs and 40-tab spreadsheets create compliance risk.
+> **Core Thesis — *Who gets the answers vs. Who has to sign it off*:** AI accelerates triage and cross-document impact scans, while human reviewers (**Elena Morales**, Compliance Lead, and **Marcus Chen**, Quality SME) explicitly inspect redlines, approve changes, and own an immutable audit trail before exporting clean `.docx` files.
 
 ---
 
@@ -47,7 +49,7 @@ Open **Gemini Enterprise Console -> Apps -> `cymbal-coffee-ge_1795523894616` -> 
 
 After creating the Data Store:
 1. Open the Data Store -> **Actions** -> click **Reload custom actions**.
-2. Select all 14 tools and click **Enable actions**.
+2. Select all 15 tools and click **Enable actions**.
 3. Attach the Data Store under **Connected data stores** on `cymbal-coffee-ge_1795523894616`.
 
 > **Focused Task Cards vs. Full Workbench:** Specific task tools (`open_sop_document`, `propose_clause_edit`, `list_review_queue`, `analyze_regulatory_impact`, `search_requirements_register`, `export_recompiled_docx`, and the 4 operations tools) open as compact single-task cards sized for inline chat reading, with a one-click **Open Full Workbench** button when broader context is needed.
@@ -206,15 +208,16 @@ The **Cymbal Compliance & Packaging Workbench** Custom MCP Server Data Store wor
   - **Layer-1-Only Fallback:** Selecting **No authentication** at Layer 2 (with `DEMO_ALLOW_NO_OAUTH=true`) allows immediate unattended Workflow Builder runs while keeping full Layer 1 Cloud Run IAM protection active.
 - **Recommended Workflow Builder Pattern:** Chain `analyze_regulatory_impact` (or `list_review_queue`) -> human approval gate -> `commit_clause_revision` -> `export_recompiled_docx` so automated compliance triage feeds straight into governed SME sign-off and vault-ready `.docx` generation.
 
-### General Cymbal Coffee Operations MCP Tools (Chat & Workflow Builder)
+### General Cymbal Coffee Operations & A2UI v1.0 MCP Tools (`15` total)
 
-Alongside the 10 Compliance Workbench tools, the same MCP server exposes 4 general Cymbal Coffee Operations tools (`14` total):
+Alongside the 10 Compliance Workbench tools, the same MCP server exposes 4 general Cymbal Coffee Operations tools plus 1 dynamic A2UI v1.0 card renderer (`15` total, backed by `a2ui://cymbal/*` resources — see [docs/A2UI_OVER_MCP.md](A2UI_OVER_MCP.md)):
 - `list_cymbal_stores` *(read-only)* — List retail locations, managers, and status.
-- `get_store_inventory_status` *(read-only)* — Check live bean, oat milk, and packaging telemetry bins (`CRITICAL`, `WARNING`, `HEALTHY`).
+- `get_store_inventory_status` *(read-only)* — Check live bean, oat milk, and compostable pod telemetry bins (`CRITICAL`, `WARNING`, `HEALTHY`).
 - `lookup_supplier_catalog` *(read-only)* — Search approved suppliers, unit prices, lead times, and certifications.
 - `submit_store_purchase_order` *(governed write)* — Submit a confirmed store replenishment order (`PO-CYMBAL-*`).
+- `render_a2ui_surface` *(dynamic A2UI v1.0 over MCP)* — Render focused `fleet_alerts`, `compliance_brief`, or `quick_reorder` A2UI `v1.0` surfaces inside the `ui://` app (and switch into the **Fleet Ops** 5-store view to connect Act 2 back to Act 1).
 
-**Try in Chat:**
+**Try in Chat (Bridge Back to Act 1):**
 ```text
 List all Cymbal Coffee stores, check which inventory bins are currently CRITICAL, and look up the approved oat milk supplier SKU.
 ```

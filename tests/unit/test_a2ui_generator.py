@@ -301,6 +301,9 @@ def test_canvas_cockpit_is_self_contained_and_live(crisis_db):
     ]
     data = _data(messages)
     assert data["activeTab"] == 0
+    assert len(data["gauges"]) == 5
+    spinners = [c for c in comps.values() if c["component"] == "MaterialProgressSpinner"]
+    assert len(spinners) == 5 and all("path" in s["value"] for s in spinners)
     assert data["charts"]["fleet_bars"]["data"]["values"]
     assert len(data["lowest_rows"]) == 5
     levels = {r["store"]: r["level"] for r in data["lowest_rows"]}
