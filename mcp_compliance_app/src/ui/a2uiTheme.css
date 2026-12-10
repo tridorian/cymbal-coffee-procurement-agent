@@ -1,0 +1,22 @@
+/* A2UI v1.0 theme tokens */
+.a2ui-dark { --a2ui-on-primary:#0a1d29; --a2ui-bg:#131314; --a2ui-surface:#1e1f20; --a2ui-on:#e3e3e3; --a2ui-muted:#c4c7c5; --a2ui-outline:#444746; --a2ui-primary:#7fcfff; --a2ui-ok:#26d07b; --a2ui-warn:#fdd663; --a2ui-critical:#f28b82; }
+.a2ui-light { --a2ui-on-primary:#ffffff; --a2ui-bg:#fff; --a2ui-surface:#f8fafd; --a2ui-on:#1f1f1f; --a2ui-muted:#444746; --a2ui-outline:#c4c7c5; --a2ui-primary:#0b57d0; --a2ui-ok:#146c2e; --a2ui-warn:#b06000; --a2ui-critical:#b3261e; }
+.a2ui-root { padding: 14px; background: var(--a2ui-bg); color: var(--a2ui-on); display: flex; flex-direction: column; gap: 10px; }
+.a2ui-switch { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.a2ui-switch button { background: transparent; color: inherit; border: 1px solid var(--a2ui-outline); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+.a2ui-switch button.on { background: var(--a2ui-primary); color: var(--a2ui-on-primary); }
+.a2ui-badge { margin-left: auto; font-size: 11px; color: var(--a2ui-muted); }
+.a2ui-card { background: var(--a2ui-surface); border: 1px solid var(--a2ui-outline); border-radius: 16px; padding: 16px; }
+.a2ui-col { display: flex; flex-direction: column; gap: 10px; } .a2ui-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.a2ui-text { margin: 0; font-size: 16px; }
+.a2ui-tile { flex: 1; min-width: 110px; border: 1px solid var(--a2ui-outline); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; }
+.a2ui-tile b { font-size: 22px; } .a2ui-tile span { font-size: 12px; color: var(--a2ui-muted); }
+.a2ui-pill { align-self: flex-start; display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 12px; border: 1px solid currentColor; }
+.tone-ok { color: var(--a2ui-ok); } .tone-warn { color: var(--a2ui-warn); } .tone-critical { color: var(--a2ui-critical); } .tone-info { color: var(--a2ui-primary); }
+.a2ui-gauge-top { display: flex; justify-content: space-between; font-size: 13px; }
+.a2ui-track { height: 6px; border-radius: 3px; background: var(--a2ui-outline); margin: 4px 0; overflow: hidden; }
+.a2ui-fill { height: 100%; background: currentColor; } .a2ui-gauge small { color: var(--a2ui-muted); }
+.a2ui-clause { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.a2ui-btn { align-self: flex-start; background: var(--a2ui-primary); color: var(--a2ui-on-primary); border: 0; border-radius: 20px; padding: 8px 18px; font-weight: 600; cursor: pointer; }
+.a2ui-status { font-size: 12px; margin: 0; } .a2ui-root pre { font-size: 11px; max-height: 260px; overflow: auto; }
+.a2ui-err, .a2ui-unsupported { color: var(--a2ui-critical); }

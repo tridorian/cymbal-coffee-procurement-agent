@@ -19,6 +19,7 @@
     "seed:samples": "node --import tsx scripts/generate_seed_files.ts"
   },
   "dependencies": {
+    "@a2ui/web_core": "^0.17.0",
     "@modelcontextprotocol/client": "2.0.0",
     "@modelcontextprotocol/express": "2.0.0",
     "@modelcontextprotocol/ext-apps": "^2.1.0",

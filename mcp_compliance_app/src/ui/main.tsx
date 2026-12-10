@@ -30,6 +30,7 @@ import { ReviewQueueView } from "./components/ReviewQueueView";
 import { DocxViewerEditor } from "./components/DocxViewerEditor";
 import { RegulatoryImpactView } from "./components/RegulatoryImpactView";
 import { RequirementsRegisterView } from "./components/RequirementsRegisterView";
+import { A2uiSurfaceView } from "./components/A2uiSurfaceView";
 import { FocusedTaskCard } from "./components/FocusedTaskCard";
 import { FleetOperationsView } from "./components/FleetOperationsView";
 import "./styles.css";
@@ -276,6 +277,7 @@ function WorkbenchSurface({
   );
   const [fleetOpen, setFleetOpen] = useState<boolean>(false);
   const [fleetStoreId, setFleetStoreId] = useState<string | undefined>(undefined);
+  const [a2uiOpen, setA2uiOpen] = useState<boolean>(false);
   const [registerSubTab, setRegisterSubTab] =
     useState<RegisterSubTab>("clauses");
   const [selectedPersonaId, setSelectedPersonaId] = useState<string>("elena");
@@ -1181,6 +1183,16 @@ function WorkbenchSurface({
         <button
           type="button"
           role="tab"
+          aria-selected={a2uiOpen}
+          className="wb-tab"
+          data-testid="open-a2ui-v10"
+          onClick={() => setA2uiOpen((x) => !x)}
+        >
+          <span>A2UI v1.0</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={false}
           className="wb-tab"
           data-testid="open-fleet-ops"
@@ -1212,7 +1224,9 @@ function WorkbenchSurface({
 
       {/* Active Tab Content */}
       <main className="wb-main">
-        {!state ? (
+        {a2uiOpen ? (
+          <A2uiSurfaceView invokeTool={invokeTool} dark={theme === "dark"} />
+        ) : !state ? (
           <div className="wb-loading">
             <div className="wb-spinner" aria-hidden="true" />
             <div>Loading Cymbal Coffee Roasters compliance workspace...</div>

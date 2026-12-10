@@ -165,7 +165,7 @@ describe("Cymbal Coffee Compliance Workbench MCP Server", () => {
     expect(body.openFlags).toBeGreaterThanOrEqual(12);
   });
 
-  it("handles MCP JSON-RPC initialize and exposes all 14 annotated tools in tools/list", async () => {
+  it("handles MCP JSON-RPC initialize and exposes all 15 annotated tools in tools/list", async () => {
     const init = await postMcpRpc(baseUrl, {
       jsonrpc: "2.0",
       id: rpcId++,
@@ -196,7 +196,7 @@ describe("Cymbal Coffee Compliance Workbench MCP Server", () => {
       _meta?: { ui?: { resourceUri?: string; visibility?: string[] } };
     }>;
 
-    expect(tools).toHaveLength(14);
+    expect(tools).toHaveLength(15);
     const toolMap = new Map(tools.map((t) => [t.name, t]));
 
     const expectedReadOnly = [
