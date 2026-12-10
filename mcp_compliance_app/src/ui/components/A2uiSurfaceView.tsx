@@ -5,6 +5,11 @@ import type { ToolName, ToolPayload } from "../../data/types";
 import "../a2uiTheme.css";
 
 const SURFACES = ["fleet_alerts", "compliance_brief", "quick_reorder"] as const;
+const LABELS: Record<(typeof SURFACES)[number], string> = {
+  fleet_alerts: "Fleet Alerts",
+  compliance_brief: "Compliance Brief",
+  quick_reorder: "Quick Reorder",
+};
 
 export interface A2uiSurfaceViewProps {
   invokeTool: (name: ToolName, args: Record<string, unknown>) => Promise<ToolPayload | null>;
@@ -16,6 +21,9 @@ export function A2uiSurfaceView({ invokeTool, dark }: A2uiSurfaceViewProps) {
   const [messages, setMessages] = useState<A2uiMessage[]>([]);
   const [status, setStatus] = useState<string>("");
   const [showJson, setShowJson] = useState(false);
+  const prefersDark =
+    typeof window !== "undefined" &&
+    Boolean(window.matchMedia?.("(prefers-color-scheme: dark)").matches);
 
   const load = useCallback(async () => {
     const p = await invokeTool("render_a2ui_surface" as ToolName, { surface });
@@ -31,8 +39,8 @@ export function A2uiSurfaceView({ invokeTool, dark }: A2uiSurfaceViewProps) {
     setStatus("Submitting…");
     try {
       const r = await invokeTool("submit_store_purchase_order" as ToolName, ctx);
-      setStatus(`✓ ${(r as unknown as { order?: { po_id: string } })?.order?.po_id ?? "done"}`);
-    } catch (e) { setStatus(`✗ ${e instanceof Error ? e.message : e}`); }
+      setStatus(`Confirmed: ${(r as unknown as { order?: { po_id: string } })?.order?.po_id ?? "done"}`);
+    } catch (e) { setStatus(`Failed: ${e instanceof Error ? e.message : e}`); }
   };
 
   const node = (id: string): ReactElement | null => {
@@ -55,9 +63,9 @@ export function A2uiSurfaceView({ invokeTool, dark }: A2uiSurfaceViewProps) {
   };
 
   return (
-    <section className={`a2ui-root ${dark ? "a2ui-dark" : "a2ui-light"}`} data-testid="a2ui-view">
+    <section className={`a2ui-root ${dark || prefersDark ? "a2ui-dark" : "a2ui-light"}`} data-testid="a2ui-view">
       <div className="a2ui-switch">
-        {SURFACES.map((s) => <button key={s} type="button" className={s === surface ? "on" : ""} onClick={() => setSurface(s)}>{s}</button>)}
+        {SURFACES.map((s) => <button key={s} type="button" data-surface={s} className={s === surface ? "on" : ""} onClick={() => setSurface(s)}>{LABELS[s]}</button>)}
         <span className="a2ui-badge">A2UI v1.0</span>
       </div>
       {surf ? node("root") : <p>Loading…</p>}
