@@ -6,9 +6,11 @@
 [![MCP Apps SEP-1865](https://img.shields.io/badge/MCP%20Apps-SEP--1865-26D07B)](https://apps.extensions.modelcontextprotocol.io/api/documents/Overview.html)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-informational)](LICENSE)
 
-Multi-demo **Gemini Enterprise** showcase for **Cymbal Coffee Roasters** (a synthetic Coffee-as-a-Service enterprise), deployed to GCP project **`gemini-ent-playground`** (`536372737225`, `us-central1`) and Gemini Enterprise engine **`cymbal-coffee-ge_1795523894616`** ([App Home](https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229?hl=en_US)).
+Multi-demo **Gemini Enterprise** showcase for **Cymbal Coffee Roasters** (a synthetic **Coffee-as-a-Service** enterprise supplying **650+ coffee shops across North & South America**), deployed to GCP project **`gemini-ent-playground`** (`536372737225`, `us-central1`) and Gemini Enterprise engine **`cymbal-coffee-ge_1795523894616`** ([App Home](https://vertexaisearch.cloud.google.com/home/cid/c89d9d0a-808a-4b72-8a6f-6240d8882229?hl=en_US)).
 
-**Demo 1 (Existing)** is preserved completely intact while **Demo 2 (New)** runs side by side on its own isolated Cloud Run service.
+**Two-Act Story:**
+- **Act 1 — [Intelligent Procurement & IoT Automation](DEMO_SCRIPT.md):** 6-step *Sense -> Stream -> Reason -> Replenish -> Order -> Notify* loop across 5 Bay Area flagship stores + the **Live Fleet Command Center** (`Canvas` side panel).
+- **Act 2 — [Compliance & Packaging Workbench](docs/COMPLIANCE_DEMO_SCRIPT.md):** Governed human-in-the-loop SOP redlines, `CSOP-3510` / compostable-pod rule scans, `.docx` export, and **A2UI v1.0 over MCP** (`docs/A2UI_OVER_MCP.md`), isolated on its own Cloud Run service.
 
 ---
 

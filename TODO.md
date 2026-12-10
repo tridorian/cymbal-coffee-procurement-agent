@@ -22,3 +22,17 @@ For completed milestones (including `actionlint`, `vars.*` WIF config, `--no-all
 ## Demo 1: Procurement Agent (`app/`)
 
 - [ ] **Multi-Tenant Store Telemetry Scaling:** Extend `STORE_TELEMETRY` to support additional regional Cymbal Coffee Roasters branches.
+- [ ] **New Coffee-as-a-Service A2UI Cards (`app/`):**
+  - **Store Onboarding & Equipment Provisioning Card:** Track new franchise shop IoT bin kits, espresso machine setup, and initial delivery schedules.
+  - **Supplier SLA & Margin Impact Card:** Compare supplier lead times, unit-cost variance, and expedited reorder surcharges vs. scheduled replenishment.
+  - **Preventive Maintenance & Uptime Card:** Group chiller temp spikes, grinder RPM drops, and boiler pressure drift into technician dispatch cards with estimated lost-cup revenue.
+  - **Subscription Renewal & Churn Risk Card:** Surface Coffee-as-a-Service shops with consumption drops or overdue invoices ahead of renewal.
+  - **Executive Morning Brief Card:** One-screen daily VP digest using the `MaterialMenu` quick-switch submenu across stockouts, spend vs. budget, cold chain, open POs, and compliance flags.
+
+## Demo 2 Follow-Ups (`mcp_compliance_app/`)
+
+- [ ] **Wire `@a2ui/web_core` `MessageProcessor` + `v1.0` Schema Validation:** Replace the temporary local RFC-6901 processor in `mcp_compliance_app/src/a2ui/processor.ts` with `@a2ui/web_core`'s validator/processor, and adopt `@a2ui/react` once it supports `zod ^4`.
+
+## Act 3: Multi-Agent Finance & Operations (Rebuild from Code)
+
+- [ ] **Rebuild the 6-Agent Finance & Operations Platform from Code:** Implement the Cymbal Coffee Finance & Operations team (`Accounts Receivable`, `Invoice Processing`, `Contract Compliance`, `Customer Success`, `Finance Reporting`, and `Executive Insights`) as an ADK / Agent Engine codebase with `AgentTool` orchestration, staging-table write guardrails, and native A2UI `v0.9` / `Canvas` executive cards.
