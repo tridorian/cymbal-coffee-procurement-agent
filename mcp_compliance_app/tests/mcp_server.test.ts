@@ -17,6 +17,7 @@ import {
 import { createComplianceExpressApp } from "../src/server/index.js";
 import { WORKBENCH_RESOURCE_URI } from "../src/server/mcpServer.js";
 import { ComplianceStore } from "../src/server/store.js";
+import { operationsStore } from "../src/data/operationsData.js";
 
 interface JsonRpcResponse {
   jsonrpc: "2.0";
@@ -165,7 +166,7 @@ describe("Cymbal Coffee Compliance Workbench MCP Server", () => {
     expect(body.openFlags).toBeGreaterThanOrEqual(12);
   });
 
-  it("handles MCP JSON-RPC initialize and exposes all 21 annotated tools in tools/list", async () => {
+  it("handles MCP JSON-RPC initialize and exposes all registered tools in tools/list", async () => {
     const init = await postMcpRpc(baseUrl, {
       jsonrpc: "2.0",
       id: rpcId++,
@@ -196,7 +197,8 @@ describe("Cymbal Coffee Compliance Workbench MCP Server", () => {
       _meta?: { ui?: { resourceUri?: string; visibility?: string[] } };
     }>;
 
-    expect(tools).toHaveLength(21);
+    const expectedTools = [...Object.values(TOOL_NAMES), "render_a2ui_surface"];
+    expect(tools.map((t) => t.name).sort()).toEqual([...expectedTools].sort());
     const toolMap = new Map(tools.map((t) => [t.name, t]));
 
     const expectedReadOnly = [
@@ -519,8 +521,9 @@ describe("Cymbal Coffee Compliance Workbench MCP Server", () => {
     expect(poContent.order?.po_id).toMatch(/^PO-CYMBAL-/);
     expect(poContent.order?.status).toBe("Confirmed");
 
-    // Verify 12 regional hubs + Equipment SOP + Live Skills over MCP patch loop
-    expect(storesContent.stores).toHaveLength(12);
+    // Verify regional hubs, Equipment SOP lookup, and Skills over MCP live patch
+    expect(storesContent.stores?.length).toBe(operationsStore.listStores().length);
+    expect(new Set(storesContent.stores?.map((s) => s.region)).size).toBeGreaterThanOrEqual(4);
 
     const sopRes = await postMcpRpc(baseUrl, {
       jsonrpc: "2.0",

@@ -338,6 +338,7 @@ export interface ResetDemoDataArgs {
 export interface CymbalStoreInfo {
   store_id: string;
   name: string;
+  region?: string;
   city: string;
   manager: string;
   status: "Operational" | "Attention Required";

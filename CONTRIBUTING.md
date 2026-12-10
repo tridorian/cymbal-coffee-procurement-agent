@@ -27,9 +27,15 @@ AI coding agents should also read [AGENTS.md](AGENTS.md) and [GEMINI.md](GEMINI.
 
 ---
 
-## 3. Local Pre-Flight Checklist
+## 3. Local vs. PR CI Pre-Flight Split (Zero-Theater Guardrails)
 
-Run the full pre-flight suite BEFORE pushing any PR:
+| Layer | Where It Runs | What It Checks (Non-Overlapping) |
+| --- | --- | --- |
+| **Fast Inner Loop** | **Local** (`python3 scripts/preflight_local.py` + `ruff check .`) | Dynamic behavior-contract tests, 50/50 GE composite JSON schema validation, `skills/*/SKILL.md` frontmatter, and targeted `capture_studio.py --themes dark,light` SVG/contrast QA. |
+| **Clean-Room Runtime** | **PR CI** (`PR Checks/test`) | Locked Python 3.12 `uv.lock` runtime (`google-adk`, `a2a-sdk`, `a2ui-agent-sdk`), `gitleaks`, `actionlint`, and `package_gemini_skills.py --check`. |
+| **Live Container E2E** | **PR CI** (`container-smoke` & `compliance-mcp-checks`) | Path-filtered Docker builds + real `POST /a2a/app` (`message/send` -> A2UI `v0.9`), `/api/operations/brief`, `POST /mcp` (`tools/list` + `tools/call`), and zero-CDN CSP bundle check. |
+
+Run the checks relevant to the demo(s) you touched before pushing:
 
 ### Unified Local Preflight + Lint (Required for Every PR)
 ```bash

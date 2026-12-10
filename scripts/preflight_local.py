@@ -48,11 +48,12 @@ def _setup_stubs() -> None:
 
 
 def main() -> int:
-    # 1. Container-smoke HTML checks (mirrors .github/workflows/pr-checks.yml)
+    # 1. Demo Launcher HTML & idle-aware polling contracts (no brittle button-copy checks)
     dash = (APP_DIR / "static" / "dashboard.html").read_text(encoding="utf-8")
-    assert "Cymbal Coffee Roasters" in dash, "Missing 'Cymbal Coffee Roasters' in dashboard.html"
-    assert "Wake Up Demo" in dash, "Missing 'Wake Up Demo' in dashboard.html"
-    print("[preflight] dashboard.html container-smoke markers: OK")
+    assert "Cymbal Coffee" in dash, "Missing 'Cymbal Coffee' in dashboard.html"
+    for sym in ("startDemoSession", "stopDemoSession", "visibilitychange"):
+        assert sym in dash, f"Missing '{sym}' in dashboard.html"
+    print("[preflight] dashboard.html contract markers: OK")
 
     # 2. Studio GE composite schema validation across all 50 surfaces
     import studio

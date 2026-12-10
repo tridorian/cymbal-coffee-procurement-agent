@@ -54,6 +54,13 @@ def _check_no_xoffset_in_layer(spec: dict) -> None:
             enc = layer_item.get("encoding", {})
             assert "xOffset" not in enc, f"xOffset inside layer breaks GE VegaChart: {spec}"
             assert "yOffset" not in enc
+            mark = layer_item.get("mark")
+            mark_type = mark.get("type") if isinstance(mark, dict) else mark
+            if mark_type == "bar":
+                # Unbound datum-only bar tracks produce MNaN SVG paths in Studio/Vega
+                for axis in ("x", "y"):
+                    if axis in enc and isinstance(enc[axis], dict):
+                        assert "datum" not in enc[axis], f"Bar encoding uses unbound datum on {axis}: {spec}"
 
 
 def test_12_stores_4_regions_and_historical_tables(isolated_db):
