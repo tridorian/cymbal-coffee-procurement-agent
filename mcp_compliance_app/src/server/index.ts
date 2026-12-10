@@ -10,6 +10,8 @@
  *   still populating actor_email whenever a valid Google Bearer token is supplied.
  */
 
+import { SURFACES, RESOURCE_URIS, buildSurface, type SurfaceName } from "../a2ui/surfaces.js";
+import { CYMBAL_CATALOG_ID } from "../a2ui/catalog.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createMcpExpressApp } from "@modelcontextprotocol/express";
@@ -188,6 +190,21 @@ export function createComplianceExpressApp(
           name?: string;
           arguments?: Record<string, unknown>;
         };
+        if (body.name === "render_a2ui_surface") {
+          const a = (body.arguments ?? {}) as { surface?: string; storeId?: string; documentId?: string };
+          if (!a.surface || !(SURFACES as readonly string[]).includes(a.surface)) {
+            res.status(400).json({ error: `Unknown A2UI surface '${String(a.surface)}'` });
+            return;
+          }
+          const surface = a.surface as SurfaceName;
+          res.status(200).json({
+            tool_name: "render_a2ui_surface",
+            summary: `A2UI v1.0 surface ${surface}`,
+            state: store.getState(),
+            a2ui: { specVersion: "1.0", resourceUri: RESOURCE_URIS[surface], catalogId: CYMBAL_CATALOG_ID, messages: buildSurface(surface, a) },
+          });
+          return;
+        }
         const validToolNames = new Set<string>(Object.values(TOOL_NAMES));
         if (!body.name || !validToolNames.has(body.name)) {
           res.status(400).json({ error: `Unknown tool '${String(body.name)}'` });
