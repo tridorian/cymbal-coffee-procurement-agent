@@ -52,7 +52,7 @@ import time
 import traceback
 import types as pytypes
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 REPO = Path(__file__).resolve().parents[2]
 PERSONA_DIR = Path(__file__).resolve().parent / "personas"
@@ -86,7 +86,7 @@ def _stub_class(name: str):
 
 
 class _StubModule(pytypes.ModuleType):
-    __path__: list[str] = []
+    __path__: ClassVar[list[str]] = []
 
     def __getattr__(self, name: str):
         if name.startswith("__"):
@@ -126,14 +126,14 @@ def _real_importable(name: str) -> bool:
 
 def bootstrap(db_path: str) -> dict[str, Any]:
     """Import app modules offline. Returns the handles the runner needs."""
-    import importlib.util  # noqa: F401
+    import importlib.util
 
     os.environ["DATABASE_PATH"] = db_path
     sys.path.insert(0, str(REPO))
 
     missing = []
     for pkg in ("a2a", "a2ui", "google.adk", "google.genai"):
-        top = pkg.split(".")[0]
+        pkg.split(".")[0]
         ok = False
         try:
             ok = importlib.util.find_spec(pkg) is not None
@@ -161,7 +161,7 @@ def bootstrap(db_path: str) -> dict[str, Any]:
     router = None
     try:
         router = importlib.import_module("app.app_utils.a2a")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         router = None
         print(f"[warn] could not import app.app_utils.a2a ({exc!r}); using mirrored router", file=sys.stderr)
     return {"db": db, "cfg": cfg, "gen": gen, "a2a": router}
@@ -195,7 +195,7 @@ def mirrored_extract_query(data_parts: list[dict], default_query: str) -> str:
                             msg = val.get("literalString") if isinstance(val, dict) else str(val)
                 if msg:
                     query = msg
-    except Exception:  # noqa: BLE001 - the real code logs and continues
+    except Exception:
         pass
     return query
 
@@ -368,7 +368,7 @@ def validate(cfg, messages: list[dict]) -> str | None:
     try:
         cfg.validate_a2ui_messages(messages)
         return None
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return f"{type(exc).__name__}: {str(exc)[:300]}"
 
 
@@ -426,7 +426,7 @@ def truth_findings(view: CardView, state: str, levels: dict) -> list[str]:
             vals = [levels[(s, item)]["level_percent"] for s in stores if (s, item) in levels]
             if not vals:
                 continue
-            allowed = list(vals) + [sum(vals) / len(vals), min(vals), max(vals)]  # fleet avg/min/max are legitimate
+            allowed = [*vals, sum(vals) / len(vals), min(vals), max(vals)]  # fleet avg/min/max are legitimate
             for raw in raws:
                 pct = float(raw)
                 if not any(abs(pct - a) <= _tol(raw) for a in allowed):
@@ -435,7 +435,7 @@ def truth_findings(view: CardView, state: str, levels: dict) -> list[str]:
                         continue
                     seen.add(key)
                     out.append(f"card says {item} {raw}% ({window[:70]!r}) but DB has "
-                               f"{sorted(set(round(a, 1) for a in vals))} for {stores}")
+                               f"{sorted({round(a, 1) for a in vals})} for {stores}")
     # temperatures
     for m in re.finditer(r"(\d+(?:\.\d+)?)\s*(?:°|deg)\s*C", "\n".join(t)):
         temp = float(m.group(1))
@@ -506,7 +506,7 @@ def load_cases(persona_filter: str | None, case_filter: str | None) -> list[dict
 
 
 def run_case_offline(case: dict, mods: dict, router_fn) -> dict:
-    db, cfg, gen = mods["db"], mods["cfg"], mods["gen"]
+    db, cfg, _gen = mods["db"], mods["cfg"], mods["gen"]
     result: dict[str, Any] = {"id": case["id"], "persona": case["persona"], "state": case.get("state", "healthy"),
                               "findings": [], "turns": []}
     t0 = time.time()
@@ -515,7 +515,7 @@ def run_case_offline(case: dict, mods: dict, router_fn) -> dict:
         mods["gen"]._RECENT_SUBMITS.clear()  # idempotency cache is process-global
     try:
         inject_state(db, result["state"])
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         result["findings"].append({"kind": "crash", "msg": f"state injection failed: {exc}"})
         return result
     last_view: CardView | None = None
@@ -534,7 +534,7 @@ def run_case_offline(case: dict, mods: dict, router_fn) -> dict:
             result["turns"].append({"query": query[:120], "route": route, "surfaces": view.surface_ids,
                                     "components": len(view.components)})
             last_view = view
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             result["findings"].append({"kind": "crash", "msg": f"{type(exc).__name__}: {exc}",
                                        "tb": traceback.format_exc(limit=3)})
             last_view = None
@@ -563,14 +563,14 @@ def run_case_offline(case: dict, mods: dict, router_fn) -> dict:
 
 def adk_live_available() -> tuple[bool, str]:
     try:
-        import google.adk  # noqa: F401
-    except Exception as exc:  # noqa: BLE001
+        import google.adk
+    except Exception as exc:
         return False, f"google-adk not importable ({exc}). Use Python 3.12 + `uv sync` / the agy-box image."
     try:
         import google.auth
 
         google.auth.default()
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return False, ("No Application Default Credentials. Run `gcloud auth application-default login` and set "
                        f"GOOGLE_CLOUD_PROJECT / GOOGLE_GENAI_USE_VERTEXAI=True. ({exc})")
     return True, "ok"
@@ -607,7 +607,7 @@ def run_adk_live(cases: list[dict], mods: dict, router_fn, db_path: str) -> list
                             try:
                                 raw = json.loads(m)
                                 msgs.append(raw.get("data", raw))
-                            except Exception:  # noqa: BLE001
+                            except Exception:
                                 pass
                     if getattr(part, "text", None):
                         msgs.append({"_text": part.text})
@@ -631,7 +631,7 @@ def run_adk_live(cases: list[dict], mods: dict, router_fn, db_path: str) -> list
                 err = validate(cfg, view.messages)
                 if err:
                     r["findings"].append({"kind": "schema", "msg": err})
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             r["findings"].append({"kind": "crash", "msg": f"{type(exc).__name__}: {exc}"})
         r["passed"] = not r["findings"]
         results.append(r)

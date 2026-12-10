@@ -330,7 +330,7 @@ def test_validator_rejects_dangling_child_and_orphan():
     comps[1]["children"] = ["txt", "chart", "ghost"]
     with pytest.raises(ValidationError, match="missing child id"):
         validate_a2ui_messages(_surface(comps, _GOOD_DATA))
-    comps = _good_components() + [{"id": "lonely", "component": "MaterialText", "text": "x"}]
+    comps = [*_good_components(), {"id": "lonely", "component": "MaterialText", "text": "x"}]
     with pytest.raises(ValidationError, match="orphan"):
         validate_a2ui_messages(_surface(comps, _GOOD_DATA))
 
@@ -340,7 +340,7 @@ def test_validator_rejects_missing_root_duplicates_and_unknown_component():
     comps[0]["id"] = "top"
     with pytest.raises(ValidationError, match="root"):
         validate_a2ui_messages(_surface(comps, _GOOD_DATA))
-    comps = _good_components() + [{"id": "txt", "component": "MaterialText", "text": "dup"}]
+    comps = [*_good_components(), {"id": "txt", "component": "MaterialText", "text": "dup"}]
     with pytest.raises(ValidationError, match="duplicate"):
         validate_a2ui_messages(_surface(comps, _GOOD_DATA))
     comps = _good_components()

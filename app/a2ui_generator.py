@@ -306,7 +306,7 @@ def _item_rows(snap: dict[str, Any], store: dict[str, Any] | None, categories: s
             keys.setdefault(b["item_key"], []).append(b)
     for item_key, group in keys.items():
         low = min(group, key=lambda b: b["level"])
-        avg = round(sum(b["level"] for b in group) / len(group), 1)
+        round(sum(b["level"] for b in group) / len(group), 1)
         rows.append(
             {
                 "name": low["item_name"],
@@ -587,7 +587,7 @@ def build_consumption_analysis_card(
     if focus is None:
         focus = min(pool, key=lambda b: b["hours_left"])
     ranked = sorted(pool, key=lambda b: b["hours_left"])
-    chosen = [focus] + [b for b in ranked if b is not focus][:2]
+    chosen = [focus, *[b for b in ranked if b is not focus][:2]]
     horizon = 24
     series = []
 

@@ -39,9 +39,9 @@ from a2a.utils.constants import (
 )
 from a2ui.a2a.extension import try_activate_a2ui_extension
 from a2ui.schema.constants import VERSION_0_8, VERSION_0_9
-from jsonschema import ValidationError
 from google.adk.a2a.utils.agent_card_builder import AgentCardBuilder
 from google.genai import types as genai_types
+from jsonschema import ValidationError
 
 if TYPE_CHECKING:
     from fastapi import FastAPI

@@ -78,7 +78,7 @@ _lock = threading.RLock()
 class _StubFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
     ROOTS = ("a2a", "a2ui")
 
-    def find_spec(self, name, path=None, target=None):  # noqa: ARG002
+    def find_spec(self, name, path=None, target=None):
         if name.split(".")[0] in self.ROOTS:
             return importlib.machinery.ModuleSpec(name, self, is_package=True)
         return None
@@ -99,7 +99,7 @@ def _install_stubs() -> list[str]:
     for root in _StubFinder.ROOTS:
         try:
             importlib.import_module(root)
-        except Exception:  # noqa: BLE001
+        except Exception:
             stubbed.append(root)
     if stubbed and not any(isinstance(f, _StubFinder) for f in sys.meta_path):
         sys.meta_path.append(_StubFinder())
@@ -116,7 +116,7 @@ STUBBED = _install_stubs()
 # --------------------------------------------------------------------------- #
 def _ensure_app_pkg() -> None:
     pkg = sys.modules.get("app")
-    if pkg is None or getattr(pkg, "__studio_stub__", False) is False and not hasattr(pkg, "__path__"):
+    if pkg is None or (getattr(pkg, "__studio_stub__", False) is False and not hasattr(pkg, "__path__")):
         pkg = types.ModuleType("app")
         pkg.__path__ = [str(APP_DIR)]
         pkg.__studio_stub__ = True
@@ -147,7 +147,7 @@ def load_app() -> dict[str, types.ModuleType]:
     try:
         mods["config"] = importlib.import_module("app.a2ui_config")
         _config_mtime["t"] = cfg_t
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         mods["config_error"] = exc  # type: ignore[assignment]
     mods["generator"] = importlib.import_module("app.a2ui_generator")
     for extra in sorted(APP_DIR.glob("a2ui_*.py")):
@@ -156,7 +156,7 @@ def load_app() -> dict[str, types.ModuleType]:
             continue
         try:
             mods[modname] = importlib.import_module(f"app.{modname}")
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             mods[f"{modname}__error"] = exc  # type: ignore[assignment]
     return mods
 
@@ -298,7 +298,7 @@ def list_examples() -> list[dict]:
 
 
 def lab_index() -> list[dict]:
-    import lab_fixtures  # noqa: PLC0415
+    import lab_fixtures
 
     importlib.reload(lab_fixtures)
     return [{"id": f"lab:{k}", "label": v["label"], "kind": "lab", "group": v.get("group", "atoms")}
@@ -308,7 +308,7 @@ def lab_index() -> list[dict]:
 def get_messages(surface: str, state: str, mods) -> tuple[list[dict], dict]:
     """Return (messages, meta) for a surface id."""
     if surface.startswith("lab:"):
-        import lab_fixtures  # noqa: PLC0415
+        import lab_fixtures
 
         importlib.reload(lab_fixtures)
         fx = lab_fixtures.FIXTURES.get(surface[4:])
@@ -399,8 +399,8 @@ _validator_cache: dict = {}
 def _component_validator():
     """jsonschema validator over the vendored composite catalog (offline)."""
     if "v" not in _validator_cache:
-        from jsonschema import Draft202012Validator  # noqa: PLC0415
-        from referencing import Registry, Resource  # noqa: PLC0415
+        from jsonschema import Draft202012Validator
+        from referencing import Registry, Resource
 
         cat = _catalog()
         common = json.loads((APP_DIR / "schemas" / "common_types.json").read_text())
@@ -440,7 +440,7 @@ def validate(messages: list[dict], mods) -> dict:
         errs = schema_errors(messages)
         result["schema"] = "fail" if errs else "pass"
         result["schema_errors"] = errs[:25]
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         result["schema"] = "skipped"
         result["engine"] += f" (unavailable: {type(exc).__name__}: {exc})"
     # Real SDK present (CI / agy-box): also run the app's own validator.
@@ -449,7 +449,7 @@ def validate(messages: list[dict], mods) -> dict:
         try:
             cfg.validate_a2ui_messages(messages)
             result["app_validator"] = "pass"
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             result["app_validator"] = "fail"
             result["schema_errors"] += [f"app.a2ui_config: {ln}" for ln in str(exc).splitlines()[:6] if ln.strip()]
             result["schema"] = "fail"
@@ -482,7 +482,7 @@ def api_render(q) -> dict:
         mods = load_app()
         try:
             messages, meta = get_messages(surface, state, mods)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return {"ok": False, "surface": surface, "state": state, "error": f"{type(exc).__name__}: {exc}",
                     "trace": traceback.format_exc()[-1800:], "messages": []}
         val = validate(messages, mods)
@@ -503,7 +503,7 @@ def api_validate_all(q) -> dict:
                 v = validate(msgs, mods)
                 out[item["id"]] = {"ok": v["ok"], "schema": v["schema"], "schema_errors": v["schema_errors"][:2],
                                    "lint": v["lint"][:2]}
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 out[item["id"]] = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
     return out
 
@@ -526,7 +526,7 @@ def api_action(body: dict) -> dict:
                 sid = next((m["createSurface"]["surfaceId"] for m in msgs if "createSurface" in m), None)
                 out["follow_surface_id"] = sid
                 out["follow_messages"] = msgs
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             out["follow_error"] = f"{type(exc).__name__}: {exc}"
     return out
 
@@ -552,7 +552,7 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, obj, code: int = 200) -> None:
         self._send(code, json.dumps(obj).encode(), "application/json")
 
-    def do_GET(self):  # noqa: N802
+    def do_GET(self):
         u = urlparse(self.path)
         q = parse_qs(u.query)
         try:
@@ -585,11 +585,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": True})
             else:
                 self._send(404, b"not found", "text/plain")
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             self._json({"ok": False, "error": f"{type(exc).__name__}: {exc}",
                         "trace": traceback.format_exc()[-1800:]}, 500)
 
-    def do_POST(self):  # noqa: N802
+    def do_POST(self):
         u = urlparse(self.path)
         n = int(self.headers.get("Content-Length") or 0)
         try:

@@ -123,7 +123,7 @@ def vega_grouped():
     budget = [18500, 22000, 15000, 25000, 17500]
     mtd = [8420, 12650, 6890, 14120, 7940]
     vals = []
-    for s, b, m in zip(stores, budget, mtd):
+    for s, b, m in zip(stores, budget, mtd, strict=False):
         vals += [{"store": s, "kind": "Budget", "usd": b}, {"store": s, "kind": "MTD spend", "usd": m}]
     return {"$schema": VEGA, "data": {"values": vals},
             "mark": {"type": "bar", "cornerRadiusEnd": 3},
@@ -214,9 +214,7 @@ def f_grid():
                   {"id": f"k{i}i", "component": "MaterialIcon", "icon": ic, "color": "primary"},
                   txt(f"k{i}v", val, "h3"), txt(f"k{i}l", lbl, "caption")]
         kids.append(f"k{i}")
-    comps = [card(["c"]), col("c", [*title("t", "MaterialGridList", "KPI tiles, 2 cols then 4 cols"),
-                                    {"id": "g2", "component": "MaterialGridList", "cols": 2, "rowHeight": "112px", "gutterSize": "8px", "children": kids},
-                                    {"id": "g4", "component": "MaterialGridList", "cols": 4, "rowHeight": "112px", "gutterSize": "8px", "children": kids}])] + comps
+    comps = [card(["c"]), col("c", [*title("t", "MaterialGridList", "KPI tiles, 2 cols then 4 cols"), {"id": "g2", "component": "MaterialGridList", "cols": 2, "rowHeight": "112px", "gutterSize": "8px", "children": kids}, {"id": "g4", "component": "MaterialGridList", "cols": 4, "rowHeight": "112px", "gutterSize": "8px", "children": kids}]), *comps]
     # g4 reuses the same tile ids - give it its own copies to keep ids unique per parent semantics
     return surface("lab-grid", comps)
 
@@ -244,7 +242,7 @@ def f_table():
     comps = [card(["c"]), col("c", [*title("t", "MaterialTable", "literal rows + path-bound rows"),
                                      {"id": "tb1", "component": "MaterialTable", "columns": cols, "rows": rows, "caption": "Literal rows"},
                                      {"id": "tb2", "component": "MaterialTable", "columns": cols, "rows": {"path": "/rows"}, "caption": "Bound to /rows"}])]
-    return surface("lab-table", comps, {"rows": rows + [{"store": "#104 Mission", "mtd": "$14,120", "budget": "$25,000", "pct": "56.5%"}]})
+    return surface("lab-table", comps, {"rows": [*rows, {"store": "#104 Mission", "mtd": "$14,120", "budget": "$25,000", "pct": "56.5%"}]})
 
 
 def f_inputs():

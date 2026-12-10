@@ -13,16 +13,16 @@ from app.a2ui_config import (
 )
 from app.a2ui_generator import (
     build_budget_spend_card,
-    build_exec_summary_card,
-    build_po_log_card,
     build_capabilities_card,
     build_consumption_analysis_card,
     build_delivery_tracking_card,
     build_equipment_diagnostic_card,
+    build_exec_summary_card,
     build_fleet_canvas_cockpit_card,
     build_fleet_inventory_card,
     build_notification_confirmed_card,
     build_po_confirmation_card,
+    build_po_log_card,
     build_reorder_form_card,
     build_store_not_found_card,
     build_visual_chart_card,
@@ -501,7 +501,10 @@ def test_consumption_is_coherent_between_text_table_and_recommendation(fleet_db)
     table = next(c for c in _components(messages) if c["id"] == "burn_table")
     assert table["rows"][0]["left"] == "6.7 h"
     layers = _data(messages)["charts"]["depletion_chart"]["layer"]
-    assert any(l["mark"]["type"] == "rule" and l["encoding"]["y"] == {"datum": 15} for l in layers)
+    assert any(
+        layer["mark"]["type"] == "rule" and layer["encoding"]["y"] == {"datum": 15}
+        for layer in layers
+    )
     assert any("15% reorder line" in t for t in _text_values(messages))  # the dashed line is labeled
 
 

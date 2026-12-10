@@ -309,7 +309,7 @@ async def test_custom_a2a_executor_v08_user_action_still_routes(healthy_db):
     await _executor().execute(
         _task_context("x", message, extensions=(_A2UI_V08_EXTENSION_URI,)), event_queue
     )
-    texts, data = _split(_final_parts(event_queue))
+    _texts, data = _split(_final_parts(event_queue))
     assert "beginRendering" in data[0]  # explicit v0.8 client gets the downgrade
     assert "surfaceUpdate" in data[1]
 
@@ -318,11 +318,11 @@ async def test_custom_a2a_executor_v08_user_action_still_routes(healthy_db):
 async def test_custom_a2a_executor_uses_valid_model_surface_for_novel_asks(healthy_db):
     """Novel asks keep a schema-valid model card and its prose."""
     model_surface = (
-        '<a2ui-json>[{"version":"v0.9","createSurface":{"surfaceId":"x","catalogId":"%s"}},'
+        f'<a2ui-json>[{{"version":"v0.9","createSurface":{{"surfaceId":"x","catalogId":"{_GE_CATALOG}"}}}},'
         '{"version":"v0.9","updateComponents":{"surfaceId":"x","components":['
         '{"id":"root","component":"MaterialCard","children":["t"]},'
         '{"id":"t","component":"MaterialText","text":"Hello"}]}}]</a2ui-json>'
-    ) % _GE_CATALOG
+    )
     import json as _json
 
     blob = (

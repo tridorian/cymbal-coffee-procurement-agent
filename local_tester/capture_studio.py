@@ -32,7 +32,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import subprocess
 import sys
 import time
@@ -70,7 +69,7 @@ def wait_http(url: str, proc: subprocess.Popen | None, timeout: float = 30.0) ->
             with _OPENER.open(url, timeout=2) as r:
                 if r.status == 200:
                     return
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             last = exc
             time.sleep(0.3)
     raise RuntimeError(f"studio not reachable at {url}: {last}")
@@ -206,11 +205,11 @@ def main() -> int:
                             target.first.screenshot(path=str(dest))
                         shots.append({"vw": vw, "state": sdir, "name": name, "theme": th, "path": str(dest),
                                       "id": t["id"], "kind": t["kind"], "canvas": canvas})
-                    except Exception as exc:  # noqa: BLE001
+                    except Exception as exc:
                         problems.append(f"CAPTURE_FAIL [{label}]: {type(exc).__name__}: {str(exc)[:200]}")
                 ctx.close()
             browser.close()
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         problems.append(f"FATAL: {exc}")
     finally:
         if proc is not None:
