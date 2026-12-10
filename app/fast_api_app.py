@@ -370,6 +370,36 @@ def api_operations_equipment_sops(query: str = "all") -> dict:
     return lookup_equipment_sop_mapping(asset_or_issue=query)
 
 
+class FlowEventRequest(BaseModel):
+    agent: str = "compliance"
+    prompt: str
+    steps: list[dict] = []
+    answer: str = ""
+    status: str = "ok"
+    session_id: str = "external"
+
+
+@app.get("/api/flow")
+def api_get_flow(agent: str = "procurement", turn: str = "") -> dict:
+    from app.trace import get_flow_payload
+
+    return get_flow_payload(agent=agent, turn_id=turn or None)
+
+
+@app.post("/api/flow/event")
+def api_post_flow_event(req: FlowEventRequest) -> dict:
+    from app.trace import record_external_event
+
+    return record_external_event(
+        agent=req.agent,
+        prompt=req.prompt,
+        steps=req.steps,
+        answer=req.answer,
+        status=req.status,
+        session_id=req.session_id,
+    )
+
+
 @app.post("/feedback")
 def collect_feedback(feedback: Feedback) -> dict[str, str]:
     if hasattr(logger, "log_struct"):

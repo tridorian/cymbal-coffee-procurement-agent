@@ -1,0 +1,204 @@
+{
+  "agents": {
+    "procurement": {
+      "label": "Act 1 · Procurement & Ops",
+      "service": "cymbal-coffee-procurement-agent",
+      "persona": {
+        "initials": "OM",
+        "name": "Sarah Jenkins",
+        "title": "Ops Lead · 12 Regional Hubs"
+      },
+      "turns": [
+        {
+          "id": "t_cymbal_act1_brief",
+          "agent": "procurement",
+          "session_id": "demo-act1-brief",
+          "prompt": "Show executive morning brief and replenish critical SF bean bins",
+          "persona": {
+            "initials": "OM",
+            "name": "Sarah Jenkins",
+            "title": "Ops Lead · 12 Regional Hubs"
+          },
+          "started_at": "2026-12-10T18:00:00Z",
+          "ended_at": "2026-12-10T18:00:02Z",
+          "status": "ok",
+          "answer": "Executive Morning Brief ready across 4 regions (12 hubs, $50,020 MTD spend). Created expedited PO-CYMBAL-1042 for Organic Dark Roast Beans at Downtown Flagship (#101) and notified Sarah Jenkins.",
+          "summary": {
+            "duration_ms": 2180,
+            "tool_calls": 4,
+            "model_calls": 1,
+            "tokens_in_peak": 2840,
+            "tokens_out_sum": 410
+          },
+          "steps": [
+            { "seq": 1, "kind": "model", "name": "gemini-3.8-flash", "nodes": ["gemini"], "status": "done", "start_ms": 0, "dur_ms": 380, "detail": "Intent + regional brief planning", "tokens_in": 2840, "tokens_out": 160 },
+            { "seq": 2, "kind": "tool", "name": "get_executive_morning_brief", "nodes": ["sqlite_ops", "procurement"], "status": "done", "start_ms": 390, "dur_ms": 420, "detail": "4 regions · 12 hubs · 6-mo history" },
+            { "seq": 3, "kind": "tool", "name": "get_bin_telemetry", "nodes": ["sqlite_ops"], "status": "done", "start_ms": 420, "dur_ms": 360, "detail": "1 critical bin (12.0% SF)" },
+            { "seq": 4, "kind": "tool", "name": "create_purchase_order", "nodes": ["sqlite_ops", "procurement"], "status": "done", "start_ms": 840, "dur_ms": 540, "detail": "PO-CYMBAL-1042 queued ($740)" },
+            { "seq": 5, "kind": "tool", "name": "notify_store_manager", "nodes": ["notifications"], "status": "done", "start_ms": 1410, "dur_ms": 310, "detail": "Alert sent to Downtown Flagship" }
+          ]
+        },
+        {
+          "id": "t_cymbal_act1_pm",
+          "agent": "procurement",
+          "session_id": "demo-act1-pm",
+          "prompt": "Show preventive maintenance queue and grinder lockout SOP",
+          "persona": {
+            "initials": "OM",
+            "name": "Sarah Jenkins",
+            "title": "Ops Lead · 12 Regional Hubs"
+          },
+          "started_at": "2026-12-10T17:52:00Z",
+          "ended_at": "2026-12-10T17:52:01Z",
+          "status": "ok",
+          "answer": "2 grinders overdue for PM (NYC SoHo PM-102 & SFO Terminal 2). Mapped CSOP-3010-4.3 power lockout verification steps.",
+          "summary": {
+            "duration_ms": 1420,
+            "tool_calls": 2,
+            "model_calls": 1,
+            "tokens_in_peak": 1920,
+            "tokens_out_sum": 290
+          },
+          "steps": [
+            { "seq": 1, "kind": "model", "name": "gemini-3.8-flash", "nodes": ["gemini"], "status": "done", "start_ms": 0, "dur_ms": 310, "detail": "Route PM + SOP lookup" },
+            { "seq": 2, "kind": "tool", "name": "get_preventive_maintenance_queue", "nodes": ["sqlite_ops", "compliance_mcp"], "status": "done", "start_ms": 330, "dur_ms": 480, "detail": "PM-102 burr jam flagged" },
+            { "seq": 3, "kind": "tool", "name": "lookup_equipment_sop_mapping", "nodes": ["compliance_mcp", "ge_skills"], "status": "done", "start_ms": 840, "dur_ms": 440, "detail": "CSOP-3010-4.3 lockout attached" }
+          ]
+        }
+      ]
+    },
+    "compliance": {
+      "label": "Act 2 · Compliance & Skills",
+      "service": "cymbal-compliance-mcp",
+      "persona": {
+        "initials": "EM",
+        "name": "Elena Morales",
+        "title": "Compliance & Quality Lead"
+      },
+      "turns": [
+        {
+          "id": "t_cymbal_act2_skills",
+          "agent": "compliance",
+          "session_id": "demo-act2-skills",
+          "prompt": "Patch cymbal-equipment-sop-triage skill and export CSOP-3510 docx",
+          "persona": {
+            "initials": "EM",
+            "name": "Elena Morales",
+            "title": "Compliance & Quality Lead"
+          },
+          "started_at": "2026-12-10T18:05:00Z",
+          "ended_at": "2026-12-10T18:05:02Z",
+          "status": "ok",
+          "answer": "Updated skill://cymbal/cymbal-equipment-sop-triage to v1.1 (CSOP-3010-4.3 lockout required) and compiled CSOP-3510_rev14_controlled.docx.",
+          "summary": {
+            "duration_ms": 2050,
+            "tool_calls": 4,
+            "model_calls": 1,
+            "tokens_in_peak": 2410,
+            "tokens_out_sum": 350
+          },
+          "steps": [
+            { "seq": 1, "kind": "model", "name": "gemini-3.8-flash", "nodes": ["gemini"], "status": "done", "start_ms": 0, "dur_ms": 320, "detail": "MCP skill + redline sequence" },
+            { "seq": 2, "kind": "tool", "name": "list_cymbal_skills", "nodes": ["ge_skills"], "status": "done", "start_ms": 340, "dur_ms": 280, "detail": "4 live skill:// playbooks" },
+            { "seq": 3, "kind": "tool", "name": "update_cymbal_skill", "nodes": ["ge_skills", "compliance_mcp"], "status": "done", "start_ms": 650, "dur_ms": 460, "detail": "Patched to v1.1 live" },
+            { "seq": 4, "kind": "tool", "name": "commit_clause_revision", "nodes": ["compliance_mcp", "sqlite_ops"], "status": "done", "start_ms": 1140, "dur_ms": 410, "detail": "CL-3510-01 signed off" },
+            { "seq": 5, "kind": "tool", "name": "export_recompiled_docx", "nodes": ["compliance_mcp"], "status": "done", "start_ms": 1580, "dur_ms": 390, "detail": "Compiled .docx + audit trail" }
+          ]
+        }
+      ]
+    },
+    "finance": {
+      "label": "Act 3 · Finance & AR (Blueprint)",
+      "service": "executive-insights-agent-engine",
+      "persona": {
+        "initials": "VP",
+        "name": "Jordan Ellis",
+        "title": "VP Finance & Franchise AR"
+      },
+      "turns": [
+        {
+          "id": "t_cymbal_act3_finance",
+          "agent": "finance",
+          "session_id": "demo-act3-finance",
+          "prompt": "Audit overdue franchise accounts and stage credit memo for invoice discrepancy",
+          "persona": {
+            "initials": "VP",
+            "name": "Jordan Ellis",
+            "title": "VP Finance & Franchise AR"
+          },
+          "started_at": "2026-12-10T18:10:00Z",
+          "ended_at": "2026-12-10T18:10:03Z",
+          "status": "ok",
+          "answer": "Executive Insights synthesized 3 finance specialists: 2 at-risk franchise accounts flagged, 3-way PO-CYMBAL-* discrepancy staged in stg_credit_memos (awaiting ar.approver), and Q4 margin impact quantified.",
+          "summary": {
+            "duration_ms": 2940,
+            "tool_calls": 3,
+            "model_calls": 1,
+            "tokens_in_peak": 3620,
+            "tokens_out_sum": 520
+          },
+          "steps": [
+            { "seq": 1, "kind": "model", "name": "gemini-3.8-flash", "nodes": ["gemini"], "status": "done", "start_ms": 0, "dur_ms": 350, "detail": "AgentTool fan-out across 3 specialists" },
+            {
+              "seq": 2,
+              "kind": "agent",
+              "name": "ar_collections",
+              "nodes": ["bigquery_finance"],
+              "status": "done",
+              "start_ms": 380,
+              "dur_ms": 1150,
+              "detail": "AR aging buckets + 2 at-risk accounts",
+              "sub": {
+                "agent": "ar_collections",
+                "title": "AR & Collections Sub-Agent",
+                "context_id": "ctx-ar-collections-01",
+                "steps": [
+                  { "seq": 1, "kind": "tool", "name": "get_ar_aging_summary", "nodes": ["bigquery_finance"], "status": "done", "start_ms": 0, "dur_ms": 480, "detail": "cymbal_finance.ar_aging (read-only)" },
+                  { "seq": 2, "kind": "tool", "name": "list_at_risk_accounts", "nodes": ["bigquery_finance"], "status": "done", "start_ms": 500, "dur_ms": 510, "detail": "2 franchise accounts > 45d" }
+                ]
+              }
+            },
+            {
+              "seq": 3,
+              "kind": "agent",
+              "name": "invoice_audit",
+              "nodes": ["bigquery_finance", "sqlite_ops"],
+              "status": "done",
+              "start_ms": 410,
+              "dur_ms": 1480,
+              "detail": "Staged credit memo -> stg_credit_memos (ar.approver)",
+              "sub": {
+                "agent": "invoice_audit",
+                "title": "Invoice & Billing Audit Sub-Agent",
+                "context_id": "ctx-invoice-audit-02",
+                "steps": [
+                  { "seq": 1, "kind": "tool", "name": "get_po_invoice_reconciliation", "nodes": ["bigquery_finance", "sqlite_ops"], "status": "done", "start_ms": 0, "dur_ms": 620, "detail": "3-way match vs PO-CYMBAL-*" },
+                  { "seq": 2, "kind": "tool", "name": "issue_credit_memo", "nodes": ["bigquery_finance"], "status": "done", "start_ms": 640, "dur_ms": 690, "detail": "Guarded write -> stg_credit_memos" }
+                ]
+              }
+            },
+            {
+              "seq": 4,
+              "kind": "agent",
+              "name": "finance_reporting",
+              "nodes": ["bigquery_finance"],
+              "status": "done",
+              "start_ms": 430,
+              "dur_ms": 980,
+              "detail": "4-region gross margin & 90d cash flow",
+              "sub": {
+                "agent": "finance_reporting",
+                "title": "Finance Reporting Sub-Agent",
+                "context_id": "ctx-finance-reporting-03",
+                "steps": [
+                  { "seq": 1, "kind": "tool", "name": "get_revenue_by_region", "nodes": ["bigquery_finance"], "status": "done", "start_ms": 0, "dur_ms": 440, "detail": "US West · Canada & NE · Central · LATAM" },
+                  { "seq": 2, "kind": "tool", "name": "get_gross_margin_report", "nodes": ["bigquery_finance"], "status": "done", "start_ms": 460, "dur_ms": 420, "detail": "Expedite freight delta -1.4%" }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

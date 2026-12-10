@@ -424,6 +424,49 @@
       font-weight: 700;
       cursor: pointer;
     }
+
+    /* Live Agent Flow Visualizer (Tab 5) */
+    .flow-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .flow-gcp-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 12px; background: var(--surface-muted); border: 1px solid var(--border); border-radius: 9px; margin: 10px 0; }
+    .flow-gcp-label { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+    .flow-gcp-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: var(--surface); border: 1px solid var(--border); color: var(--text); }
+    .flow-gcp-chip strong { color: var(--accent); }
+    .flow-layout { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 14px; align-items: start; }
+    @media (max-width: 960px) { .flow-layout { grid-template-columns: 1fr; } }
+    .flow-canvas { position: relative; background: var(--surface-muted); border: 1px solid var(--border); border-radius: 11px; padding: 14px; overflow: hidden; min-width: 0; }
+    .flow-grid { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(135px, 155px) minmax(115px, 130px) minmax(140px, 165px) minmax(0, 1fr); gap: 16px; align-items: center; }
+    @media (max-width: 900px) { .flow-grid { grid-template-columns: 1fr; gap: 12px; } }
+    .flow-node { min-width: 0; background: var(--surface); border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 11px; transition: opacity 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease; }
+    .flow-node.is-idle { opacity: 0.56; }
+    .flow-node.is-done { border-color: var(--accent); opacity: 1; }
+    .flow-node.is-running { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); opacity: 1; }
+    .flow-node.is-error { border-color: var(--danger); opacity: 1; }
+    .flow-node.is-pulse { box-shadow: 0 0 0 3px var(--accent-soft); }
+    .flow-node-title { font-size: 12.5px; font-weight: 700; color: var(--text); }
+    .flow-node-sub { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+    .flow-persona-head { display: flex; align-items: center; gap: 8px; }
+    .flow-avatar { width: 28px; height: 28px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 700; display: grid; place-items: center; flex-shrink: 0; }
+    .flow-prompt-preview { margin-top: 8px; font-size: 11px; color: var(--muted); line-height: 1.35; }
+    .flow-svc-col { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    .flow-svc-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+    .flow-chip-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+    .flow-chip { padding: 2px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--border); background: var(--surface-muted); color: var(--muted); }
+    .flow-chip.is-done { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    .flow-chip.is-running { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
+    .flow-chip[data-has-sub="1"] { text-decoration: underline dotted; cursor: pointer; }
+    svg.flow-edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+    .flow-edge { fill: none; stroke: var(--border); stroke-width: 1.7; }
+    .flow-edge.is-done { stroke: var(--accent); stroke-dasharray: 5 4; animation: flowDash 18s linear infinite; }
+    .flow-edge.is-running { stroke: var(--blue); stroke-width: 2.3; stroke-dasharray: 6 4; animation: flowDash 1.2s linear infinite; }
+    .flow-edge-halo { fill: none; stroke: var(--blue-soft); stroke-width: 8; }
+    @keyframes flowDash { to { stroke-dashoffset: -120; } }
+    .flow-rail { background: var(--surface-muted); border: 1px solid var(--border); border-radius: 11px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .flow-answer-box { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 12.5px; line-height: 1.45; color: var(--text); }
+    .flow-activity-list { display: flex; flex-direction: column; gap: 6px; }
+    .flow-activity-row { width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; color: var(--text); }
+    .flow-activity-row:hover { border-color: var(--accent); }
+    .flow-activity-name { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; font-weight: 700; }
+    .flow-activity-meta { font-size: 10.5px; color: var(--muted); }
   </style>
 </head>
 <body>
@@ -448,6 +491,7 @@
       <button class="portal-tab" type="button" data-portal-tab="architecture" onclick="switchPortalTab('architecture', this)">2. Infrastructure &amp; Topology</button>
       <button class="portal-tab" type="button" data-portal-tab="explorer" onclick="switchPortalTab('explorer', this)">3. Agent, Tool &amp; Skill Explorer</button>
       <button class="portal-tab" type="button" data-portal-tab="prompts" onclick="switchPortalTab('prompts', this)">4. Presenter Prompts &amp; Controls</button>
+      <button class="portal-tab" type="button" data-portal-tab="flow" onclick="switchPortalTab('flow', this)">5. Live Agent Flow</button>
     </nav>
 
     <!-- TAB 1: Meet Cymbal Coffee -->
@@ -626,6 +670,58 @@
         </div>
       </div>
     </section>
+    <!-- TAB 5: Live Agent Flow -->
+    <section id="panel-flow" class="panel">
+      <div class="card">
+        <div class="flow-toolbar">
+          <div>
+            <h2>Live Agent Flow Visualizer</h2>
+            <div class="muted-note">Real-time &amp; replayable execution graph across Gemini Enterprise, Cloud Run, SQLite/BigQuery, and GE Skills.</div>
+          </div>
+          <div class="btn-row">
+            <span id="flowSourceBadge" class="badge badge-live">Live Trace</span>
+            <button id="flowSubCrumb" class="btn" type="button" style="display:none">&larr; Back to Executive Insights</button>
+            <button id="flowSimBtn" class="btn" type="button">Simulate Live (?sim=1)</button>
+            <button id="flowReplayBtn" class="btn btn-primary" type="button">Replay (~5s)</button>
+          </div>
+        </div>
+
+        <div class="chip-row" style="margin-top: 10px;">
+          <button class="tab-btn active" type="button" data-flow-agent="procurement">Act 1 · Procurement</button>
+          <button class="tab-btn" type="button" data-flow-agent="compliance">Act 2 · Compliance MCP</button>
+          <button class="tab-btn" type="button" data-flow-agent="finance">Act 3 · Finance Suite (Drill-Down)</button>
+        </div>
+
+        <div id="flowCounterStrip" class="flow-gcp-strip"></div>
+
+        <div class="flow-layout">
+          <div id="flowDiagramCanvas" class="flow-canvas">
+            <svg id="flowEdgesSvg" class="flow-edges" xmlns="http://www.w3.org/2000/svg"></svg>
+            <div class="flow-grid">
+              <div id="flowNodePersona" class="flow-node is-done"></div>
+              <div id="flowNodeGe" class="flow-node is-done">
+                <div class="flow-node-title">Gemini Enterprise</div>
+                <div class="flow-node-sub">cymbal-coffee-ge · A2A / MCP</div>
+                <div class="flow-chip-list"><span class="flow-chip is-done">router</span></div>
+              </div>
+              <div id="flowNodeRuntime" class="flow-node is-done"></div>
+              <div id="flowSvcGrid" class="flow-svc-col"></div>
+            </div>
+          </div>
+
+          <aside class="flow-rail">
+            <div>
+              <h3>Response</h3>
+              <div id="flowRailAnswer" class="flow-answer-box">Loading trace...</div>
+            </div>
+            <div>
+              <h3>Activity Timeline</h3>
+              <div id="flowRailSteps" class="flow-activity-list"></div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
   </main>
 
   <div id="lightbox" class="lightbox" onclick="closeLightbox(event)">
@@ -635,6 +731,7 @@
     </div>
   </div>
 
+  <script src="/static/flow.js"></script>
   <script>
     const CAPABILITIES = [
       // Act 1 ADK (14)
@@ -938,6 +1035,14 @@
     renderPrompts();
     fetchTelemetry();
     startPolling();
+    if (typeof window.initCymbalFlow === "function") {
+      window.initCymbalFlow();
+    }
+    const urlParams = new URLSearchParams(window.location.search);
+    const reqTab = urlParams.get("tab") || (urlParams.get("sim") === "1" ? "flow" : "");
+    if (reqTab) {
+      switchPortalTabByName(reqTab);
+    }
   </script>
 </body>
 </html>

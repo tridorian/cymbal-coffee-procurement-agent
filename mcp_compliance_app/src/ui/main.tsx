@@ -311,20 +311,33 @@ function WorkbenchSurface({
     }
   }, [hostContext?.displayMode]);
 
-  // Report compact inline height to the MCP Apps host whenever layout changes
+  const containerDims = hostContext?.containerDimensions;
+  const fixedHeight =
+    containerDims && "height" in containerDims ? containerDims.height : undefined;
+  const maxHeight =
+    containerDims && "maxHeight" in containerDims ? containerDims.maxHeight : undefined;
+  const fixedWidth =
+    containerDims && "width" in containerDims ? containerDims.width : undefined;
+  const maxWidth =
+    containerDims && "maxWidth" in containerDims ? containerDims.maxWidth : undefined;
+  const constrainedHeight = fixedHeight ?? maxHeight;
+  const isConstrained = isFullscreen || typeof constrainedHeight === "number";
+
+  // Report dynamic inline height to the MCP Apps host whenever layout changes
   useEffect(() => {
     const el = shellRef.current;
-    if (!el || standaloneMode || !app || isFullscreen) return;
+    if (!el || standaloneMode || !app || typeof fixedHeight === "number") return;
     if (typeof ResizeObserver === "undefined") return;
 
     let rafId = 0;
     const reportSize = () => {
       try {
         const rect = el.getBoundingClientRect();
-        const height = Math.ceil(rect.height);
-        const width = Math.ceil(rect.width);
+        const rawHeight = Math.ceil(rect.height);
+        const height =
+          typeof maxHeight === "number" ? Math.min(rawHeight, maxHeight) : rawHeight;
         if (height > 0 && typeof app.sendSizeChanged === "function") {
-          void app.sendSizeChanged({ height, width });
+          void app.sendSizeChanged({ height });
         }
       } catch {
         // Ignore host resize errors if host does not implement sendSizeChanged
@@ -342,7 +355,7 @@ function WorkbenchSurface({
       cancelAnimationFrame(rafId);
       observer.disconnect();
     };
-  }, [app, standaloneMode, isFullscreen, activeTab, state, viewMode, latestPayloadState]);
+  }, [app, standaloneMode, fixedHeight, maxHeight, activeTab, state, viewMode, latestPayloadState, fleetOpen]);
 
   // Apply incoming host tool results whenever initialPayload updates
   const applyPayload = useCallback(
@@ -955,19 +968,28 @@ function WorkbenchSurface({
   );
 
   const safeInsets = hostContext?.safeAreaInsets;
+  const shellStyle = {
+    paddingTop: safeInsets?.top,
+    paddingRight: safeInsets?.right,
+    paddingBottom: safeInsets?.bottom,
+    paddingLeft: safeInsets?.left,
+    ...(typeof fixedHeight === "number" ? { height: `${fixedHeight}px` } : {}),
+    ...(typeof maxHeight === "number" ? { maxHeight: `${maxHeight}px` } : {}),
+    ...(typeof fixedWidth === "number"
+      ? { width: `${fixedWidth}px` }
+      : typeof maxWidth === "number"
+        ? { maxWidth: `${maxWidth}px` }
+        : {}),
+  };
+  const shellClass = `wb-shell${isFullscreen ? " is-fullscreen" : ""}${isConstrained ? " is-constrained" : ""}`;
 
   if (fleetOpen) {
     return (
       <div
         ref={shellRef}
-        className={`wb-shell${isFullscreen ? " is-fullscreen" : ""}`}
+        className={shellClass}
         data-theme-active={theme}
-        style={{
-          paddingTop: safeInsets?.top,
-          paddingRight: safeInsets?.right,
-          paddingBottom: safeInsets?.bottom,
-          paddingLeft: safeInsets?.left,
-        }}
+        style={shellStyle}
       >
         <FleetOperationsView
           invokeTool={invokeTool}
@@ -1057,14 +1079,9 @@ function WorkbenchSurface({
   return (
     <div
       ref={shellRef}
-      className={`wb-shell${isFullscreen ? " is-fullscreen" : ""}`}
+      className={shellClass}
       data-theme-active={theme}
-      style={{
-        paddingTop: safeInsets?.top,
-        paddingRight: safeInsets?.right,
-        paddingBottom: safeInsets?.bottom,
-        paddingLeft: safeInsets?.left,
-      }}
+      style={shellStyle}
     >
       {/* Clean Neutral Header */}
       <header className="wb-topbar">
@@ -1218,7 +1235,7 @@ function WorkbenchSurface({
           onClick={() => setFleetOpen(true)}
         >
           <span>Fleet Ops</span>
-          <span className="wb-tab-badge">5</span>
+          <span className="wb-tab-badge">12</span>
         </button>
       </nav>
 

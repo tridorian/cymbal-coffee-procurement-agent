@@ -39,6 +39,7 @@ export function FleetOperationsView({
   const [bins, setBins] = useState<StoreBinTelemetryInfo[]>([]);
   const [orders, setOrders] = useState<StorePurchaseOrderInfo[]>([]);
   const [selected, setSelected] = useState<string>(initialStoreId ?? "downtown-flagship");
+  const [regionFilter, setRegionFilter] = useState<string>("All");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -68,7 +69,26 @@ export function FleetOperationsView({
     return { budget, mtd, critical, warning };
   }, [stores, bins]);
 
-  const store = stores.find((s) => s.store_id === selected) ?? stores[0];
+  const regions = useMemo(() => {
+    const uniq = Array.from(
+      new Set(stores.map((s) => s.region).filter((r): r is string => Boolean(r))),
+    );
+    return ["All", ...uniq];
+  }, [stores]);
+
+  const visibleStores = useMemo(
+    () =>
+      regionFilter === "All"
+        ? stores
+        : stores.filter((s) => s.region === regionFilter),
+    [stores, regionFilter],
+  );
+
+  const store =
+    visibleStores.find((s) => s.store_id === selected) ??
+    visibleStores[0] ??
+    stores.find((s) => s.store_id === selected) ??
+    stores[0];
   const storeBins = bins.filter((b) => b.store_id === store?.store_id);
 
   const reorder = async (b: StoreBinTelemetryInfo) => {
@@ -95,7 +115,9 @@ export function FleetOperationsView({
       <div className="wb-fleet-head">
         <div>
           <h2 className="wb-focused-h2">Fleet Operations</h2>
-          <p className="wb-focused-sub">Live telemetry for all 5 Cymbal Coffee stores</p>
+          <p className="wb-focused-sub">
+            Live telemetry across {stores.length || 12} regional hubs (4 regions)
+          </p>
         </div>
         <div className="wb-fleet-head-actions">
           <button type="button" className="wb-btn wb-btn-secondary wb-btn-sm" onClick={() => onOpenCompliance("queue")}>
@@ -119,27 +141,45 @@ export function FleetOperationsView({
         </span>
       </div>
 
-      <div className="wb-fleet-stores" role="tablist" aria-label="Stores">
-        {stores.map((s) => {
-          const pct = s.monthly_budget_usd ? Math.round(((s.mtd_spend_usd ?? 0) / s.monthly_budget_usd) * 100) : 0;
+      {regions.length > 1 && (
+        <div className="wb-fleet-regions" role="group" aria-label="Filter by region">
+          {regions.map((reg) => (
+            <button
+              key={reg}
+              type="button"
+              className={`wb-fleet-region-pill${regionFilter === reg ? " is-active" : ""}`}
+              onClick={() => {
+                setRegionFilter(reg);
+                const first =
+                  reg === "All" ? stores[0] : stores.find((s) => s.region === reg);
+                if (first) setSelected(first.store_id);
+              }}
+            >
+              {reg}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="wb-fleet-strip" role="tablist" aria-label="Regional hubs">
+        {visibleStores.map((s) => {
+          const pct = s.monthly_budget_usd
+            ? Math.round(((s.mtd_spend_usd ?? 0) / s.monthly_budget_usd) * 100)
+            : 0;
+          const isAlert = s.status === "Attention Required";
           return (
             <button
               key={s.store_id}
               type="button"
               role="tab"
               aria-selected={s.store_id === store?.store_id}
-              className={`wb-fleet-store${s.store_id === store?.store_id ? " is-active" : ""}`}
+              className={`wb-fleet-chip${s.store_id === store?.store_id ? " is-active" : ""}`}
               onClick={() => setSelected(s.store_id)}
+              title={`${s.name} · ${usd(s.mtd_spend_usd ?? 0)} / ${usd(s.monthly_budget_usd ?? 0)} (${pct}%)`}
             >
-              <span className="wb-fleet-store-name">
-                #{s.store_number} {s.name}
-              </span>
-              <span className={`wb-focused-pill ${s.status === "Attention Required" ? "is-alert" : "is-clean"}`}>
-                {s.status}
-              </span>
-              <span className="wb-focused-row-desc">
-                {usd(s.mtd_spend_usd ?? 0)} / {usd(s.monthly_budget_usd ?? 0)} · {pct}%
-              </span>
+              <span className={`wb-fleet-dot ${isAlert ? "is-alert" : "is-clean"}`} />
+              <span className="wb-fleet-chip-name">#{s.store_number} {s.name.replace(/\s*\(#\d+\)$/, "")}</span>
+              <span className="wb-fleet-chip-pct">{pct}%</span>
             </button>
           );
         })}
