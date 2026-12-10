@@ -80,7 +80,10 @@ def _text_values(messages):
         elif kind == "MaterialButton" and "label" in component:
             values.append(component["label"])
         elif kind == "MaterialTable":
-            for row in component.get("rows", []):
+            rows = component.get("rows", [])
+            if isinstance(rows, dict) and "path" in rows:
+                rows = _data(messages).get(rows["path"].lstrip("/"), [])
+            for row in rows:
                 values.extend(str(v) for v in row.values())
         elif kind == "Stepper":
             for step in component.get("steps", []):
