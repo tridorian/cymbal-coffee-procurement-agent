@@ -39,23 +39,60 @@ v08_schema_manager = A2uiSchemaManager(
 )
 
 _SCHEMAS_DIR = pathlib.Path(__file__).resolve().parent / "schemas"
-GE_COMPOSITE_COMPONENTS = frozenset(
+GE_THEME = {"primaryColor": "#00897B", "font": "Google Sans"}
+A2UI_V09_EXTENSION_URI = "https://a2ui.org/a2a-extension/a2ui/v0.9"
+A2UI_V08_EXTENSION_URI = "https://a2ui.org/a2a-extension/a2ui/v0.8"
+# Basic-catalog component names; everything else in the GE composite catalog
+# (Material*, Stepper, VegaChart, Canvas, IFrame*, ...) is a composite component
+# that uses canonical v0.9 flat props and must not get basic-catalog rewrites.
+_BASIC_CATALOG_COMPONENTS = frozenset(
     {
-        "MaterialCard",
-        "MaterialColumn",
-        "MaterialRow",
-        "MaterialText",
-        "MaterialDivider",
-        "MaterialIcon",
-        "MaterialBadge",
-        "MaterialProgressBar",
-        "MaterialButton",
-        "MaterialTable",
-        "Stepper",
-        "MaterialExpansionPanel",
-        "VegaChart",
+        "Text", "Image", "Icon", "Video", "AudioPlayer", "Row", "Column",
+        "List", "Card", "Tabs", "Modal", "Divider", "Button", "TextField",
+        "CheckBox", "ChoicePicker", "Slider", "DateTimeInput",
     }
 )
+
+
+def _composite_component_names() -> frozenset[str]:
+    try:
+        catalog = json.loads(
+            (_SCHEMAS_DIR / "gemini_enterprise_composite_catalog.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        names = set(catalog.get("components", {})) - _BASIC_CATALOG_COMPONENTS
+        if names:
+            return frozenset(names)
+    except (OSError, ValueError):  # pragma: no cover - vendored file missing
+        pass
+    return frozenset(
+        {
+            "MaterialCard", "MaterialColumn", "MaterialRow", "MaterialText",
+            "MaterialDivider", "MaterialIcon", "MaterialBadge",
+            "MaterialProgressBar", "MaterialButton", "MaterialTable", "Stepper",
+            "MaterialExpansionPanel", "VegaChart",
+        }
+    )
+
+
+GE_COMPOSITE_COMPONENTS = _composite_component_names()
+
+_EXAMPLES_DIR = pathlib.Path(__file__).resolve().parent / "a2ui_examples"
+_PROMPT_EXAMPLES = ("vegachart_material", "material_dashboard")
+
+
+def grounding_examples(names: tuple[str, ...] = _PROMPT_EXAMPLES) -> str:
+    """Return minified vendored v0.9 examples for prompt grounding."""
+    blocks = []
+    for name in names:
+        try:
+            data = json.loads((_EXAMPLES_DIR / f"{name}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):  # pragma: no cover - examples are vendored
+            continue
+        blocks.append(f"<a2ui-json>{json.dumps(data, separators=(',', ':'))}</a2ui-json>")
+    return "\n".join(blocks)
+
 
 ROLE_DESCRIPTION = (
     "You are the Cymbal Coffee Intelligent Procurement & Inventory Agent powered by Google Cloud. "
@@ -76,12 +113,13 @@ RESPONSE FORMAT:
 Write a brief 1-2 sentence summary, then output A2UI wire-protocol JSON inside <a2ui-json> and </a2ui-json> tags.
 ALWAYS output an A2UI card for every response (inventory, analysis, PO confirmation, diagnostics, chart requests). Max 20 components.
 
-OUTPUT: A JSON array with TWO messages: first createSurface, then updateComponents.
+OUTPUT: A JSON array with THREE messages: createSurface (with theme {{"primaryColor":"#00897B","font":"Google Sans"}}), updateComponents, then updateDataModel ({{"surfaceId":...,"path":"/","value":{{...}}}}).
 Every message MUST include "version":"v0.9". The createSurface message MUST use catalogId "{A2UI_CATALOG_ID}".
+Bind dynamic values with {{"path":"/x/y"}} and put the values in updateDataModel. A VegaChart spec MUST be bound by path to a real Vega-Lite v5 OBJECT in the data model (never a JSON string).
 The updateComponents list uses flat components: {{"id":"...", "component":"TypeName", ...props}}.
 The FIRST component MUST have id "root".
 
-PREFERRED GEMINI ENTERPRISE COMPOSITE CATALOG v0.9 COMPONENTS:
+PREFERRED GEMINI ENTERPRISE COMPOSITE CATALOG v0.9 COMPONENTS (use these, never the basic Text/Row/Column):
 - MaterialCard: props = {{"appearance": "outlined"|"raised", "align": "stretch", "children": ["id1", ...]}}
 - MaterialColumn / MaterialRow: props = {{"children": ["id1", "id2"], "justify": "start"|"spaceBetween"|"center"|"end", "align": "start"|"center"|"end"|"stretch"}}
 - MaterialText: props = {{"text": "...", "usageHint": "h1"|"h2"|"h3"|"h4"|"h5"|"body"|"caption"|"subtitle1"|"subtitle2"}}
@@ -92,7 +130,15 @@ PREFERRED GEMINI ENTERPRISE COMPOSITE CATALOG v0.9 COMPONENTS:
 - MaterialDivider: props = {{}}
 - MaterialTable: props = {{"columns": [{{"header": "Detail", "field": "k"}}], "rows": [{{"k": "string_value"}}]}}
 - Stepper: props = {{"activeStep": 2, "steps": [{{"title": "...", "helpText": "...", "status": "completed"|"in_progress"|"pending"}}]}}
-- VegaChart: props = {{"spec": {{...Vega-Lite v5 JSON spec...}}, "height": 220}}
+- VegaChart: props = {{"spec": {{"path": "/charts/main"}}, "height": 220}}  (data model holds the Vega-Lite v5 object)
+- MaterialGridList: props = {{"cols": 2, "rowHeight": "120px", "children": ["tile1", ...]}} (tiles are MaterialCard)
+- MaterialProgressSpinner: props = {{"mode": "determinate", "value": {{"path": "/gauge"}}, "diameter": 56, "color": "primary"|"accent"|"warn"}} (circular gauge)
+- MaterialTabs: props = {{"activeTab": {{"path": "/activeTab"}}, "tabs": [{{"label": "Critical", "content": "tab_id"}}]}}
+- MaterialMenu: props = {{"icon": "more_vert", "options": [{{"label": "Reorder", "value": "reorder"}}], "action": {{"event": {{"name": "bin_menu", "context": {{}}}}}}}}
+- MaterialSelect / MaterialChips: props = {{"options": [{{"label": "..", "value": ".."}}], "value": {{"path": "/x"}}}}
+- MaterialSlider: props = {{"min": 1, "max": 20, "step": 0.5, "value": {{"path": "/qty"}}}}; MaterialSlideToggle: props = {{"label": "..", "checked": {{"path": "/flag"}}}}
+- MaterialExpansionPanel: props = {{"title": "..", "description": "..", "expanded": false, "children": ["id"]}}
+- Canvas (must be the root): props = {{"cardTitle": "..", "cardIcon": "space_dashboard", "autoOpen": true, "children": ["panel"]}} wrapping an IFrameSrcdoc {{"htmlContent": "<html>..</html>", "height": 700}}
 
 STRICT RULES TO PREVENT FORM VALIDATION ERRORS:
 1. MaterialCard uses "children" (array of IDs) — NOT "child".
@@ -100,7 +146,10 @@ STRICT RULES TO PREVENT FORM VALIDATION ERRORS:
 3. MaterialButton uses "label" — NOT "child".
 4. Every cell in MaterialTable.rows MUST be a string.
 5. No emoji — ASCII text only.
-6. Every ID in "children" MUST exist as a component in the same updateComponents.
+6. Every ID in "children" MUST exist as a component in the same updateComponents, and every component MUST be reachable from "root".
+7. Every {{"path": ...}} MUST resolve to a value in updateDataModel.
+8. Button action names carry routing: reorder_form_<store>_<item>, track_po_<po>, diag_<store>, analyze_<store>_<item>, open_canvas_fleet, view_budget, view_fleet, tab_beans, tab_milk.
+9. Card content MUST agree with tool results: never claim equipment is nominal while showing warnings, and never invent critical stock. A healthy fleet gets a green nominal card.
 
 TOOL USAGE:
 - Always call get_bin_telemetry() for inventory — never fabricate stock levels
@@ -110,6 +159,9 @@ TOOL USAGE:
 - Call create_purchase_order() when user confirms a reorder
 - Call detect_equipment_anomalies() for equipment/health scans
 - Telemetry is always available — never say the backend is offline
+
+VALID EXAMPLES (v0.9, 3 messages each; reuse the structure, replace the data):
+{grounding_examples()}
 """
 
 
@@ -120,17 +172,17 @@ a2ui_system_prompt = schema_manager.generate_system_prompt(
 
 
 def get_a2ui_extensions():
-    """Return the A2UI versions supported by the A2A endpoint."""
+    """Return the A2UI extensions advertised by the A2A endpoint.
+
+    Only v0.9 with the Gemini Enterprise composite catalog is advertised (like
+    Google's official Gemini Enterprise sample). Advertising v0.8 first made
+    clients negotiate v0.8 and downgraded Material cards to plain text.
+    """
     return [
         get_a2ui_agent_extension(
-            VERSION_0_8,
-            v08_schema_manager.accepts_inline_catalogs,
-            v08_schema_manager.supported_catalog_ids,
-        ),
-        get_a2ui_agent_extension(
             A2UI_VERSION,
-            schema_manager.accepts_inline_catalogs,
-            [GE_COMPOSITE_CATALOG_ID, BASIC_CATALOG_ID],
+            False,
+            [GE_COMPOSITE_CATALOG_ID],
         ),
     ]
 
@@ -181,12 +233,143 @@ def _load_ge_composite_catalog() -> tuple[dict[str, Any], Registry]:
     return catalog, registry
 
 
-def _validate_ge_composite_messages(messages: list[dict[str, Any]]) -> None:
-    """Validate GE Composite Catalog v0.9 messages and every component offline."""
+def _iter_component_refs(comp: dict[str, Any]) -> list[str]:
+    """Return every component id referenced by a v0.9 component."""
+    refs: list[str] = []
+    children = comp.get("children")
+    if isinstance(children, list):
+        refs.extend(c for c in children if isinstance(c, str))
+    elif isinstance(children, dict) and isinstance(children.get("componentId"), str):
+        refs.append(children["componentId"])
+    for key in ("child", "header", "trigger", "content", "titleAction", "headerAction"):
+        if isinstance(comp.get(key), str):
+            refs.append(comp[key])
+    for tab in comp.get("tabs") or []:
+        if isinstance(tab, dict):
+            for key in ("content", "child"):
+                if isinstance(tab.get(key), str):
+                    refs.append(tab[key])
+    for step in comp.get("steps") or []:
+        if isinstance(step, dict) and isinstance(step.get("child"), str):
+            refs.append(step["child"])
+    return refs
+
+
+def _iter_paths(value: Any, skip_keys: frozenset[str] = frozenset({"children"})):
+    """Yield every data-binding path in a nested component structure."""
+    if isinstance(value, dict):
+        if set(value) == {"path"} and isinstance(value["path"], str):
+            yield value["path"]
+            return
+        for key, item in value.items():
+            if key in skip_keys and isinstance(item, dict):
+                continue
+            yield from _iter_paths(item, skip_keys)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _iter_paths(item, skip_keys)
+
+
+def resolve_json_pointer(data: Any, pointer: str) -> Any:
+    """Resolve a JSON pointer against a data model; raise KeyError if absent."""
+    if pointer in ("", "/"):
+        return data
+    current = data
+    for raw in pointer.lstrip("/").split("/"):
+        token = raw.replace("~1", "/").replace("~0", "~")
+        if isinstance(current, dict) and token in current:
+            current = current[token]
+        elif isinstance(current, list) and token.isdigit() and int(token) < len(current):
+            current = current[int(token)]
+        else:
+            raise KeyError(pointer)
+    return current
+
+
+def apply_data_model_update(model: dict[str, Any], update: dict[str, Any]) -> dict[str, Any]:
+    """Apply one v0.9 updateDataModel payload to a data model dict."""
+    path = update.get("path", "/")
+    value = update.get("value")
+    if path in ("", "/"):
+        return dict(value) if isinstance(value, dict) else {}
+    tokens = [t.replace("~1", "/").replace("~0", "~") for t in path.lstrip("/").split("/")]
+    cursor = model
+    for token in tokens[:-1]:
+        nxt = cursor.get(token)
+        if not isinstance(nxt, dict):
+            nxt = {}
+            cursor[token] = nxt
+        cursor = nxt
+    cursor[tokens[-1]] = value
+    return model
+
+
+def _validate_surface_graph(
+    surface_id: str,
+    components: list[dict[str, Any]],
+    data_model: dict[str, Any],
+) -> None:
+    """Check ids, root, dangling children, orphans and data-binding paths."""
+    ids = [c["id"] for c in components]
+    if len(set(ids)) != len(ids):
+        dupes = sorted({i for i in ids if ids.count(i) > 1})
+        raise ValidationError(f"Surface {surface_id!r} has duplicate component ids: {dupes}")
+    by_id = {c["id"]: c for c in components}
+    if "root" not in by_id:
+        raise ValidationError(f"Surface {surface_id!r} has no component with id 'root'.")
+    reachable: set[str] = set()
+    stack = ["root"]
+    while stack:
+        cid = stack.pop()
+        if cid in reachable:
+            continue
+        reachable.add(cid)
+        for ref in _iter_component_refs(by_id[cid]):
+            if ref not in by_id:
+                raise ValidationError(
+                    f"Component {cid!r} references missing child id {ref!r}."
+                )
+            stack.append(ref)
+    orphans = sorted(set(by_id) - reachable)
+    if orphans:
+        raise ValidationError(f"Surface {surface_id!r} has orphan components: {orphans}")
+    for comp in components:
+        for path in _iter_paths(comp):
+            if not path.startswith("/"):
+                raise ValidationError(
+                    f"Component {comp['id']!r} uses non-absolute path {path!r}."
+                )
+            try:
+                resolved = resolve_json_pointer(data_model, path)
+            except KeyError:
+                raise ValidationError(
+                    f"Component {comp['id']!r} binds path {path!r} that is missing "
+                    "from the data model."
+                ) from None
+            if comp.get("component") == "VegaChart" and comp.get("spec") == {"path": path}:
+                if not isinstance(resolved, dict):
+                    raise ValidationError(
+                        f"VegaChart {comp['id']!r} spec at {path!r} must be a "
+                        "Vega-Lite object, not a string."
+                    )
+
+
+def _validate_ge_composite_messages(
+    messages: list[dict[str, Any]], *, full: bool = True
+) -> None:
+    """Validate GE Composite Catalog v0.9 messages, components, and bindings offline."""
     catalog, registry = _load_ge_composite_catalog()
     defs = catalog.get("$defs", {})
     components_map = catalog.get("components", {})
+    theme_schema = {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$defs": defs,
+        **defs.get("theme", {}),
+    }
 
+    created: set[str] = set()
+    components_by_surface: dict[str, list[dict[str, Any]]] = {}
+    data_models: dict[str, dict[str, Any]] = {}
     for message in messages:
         if message.get("version") != "v0.9":
             raise ValidationError("Every A2UI v0.9 message must set version='v0.9'.")
@@ -194,11 +377,22 @@ def _validate_ge_composite_messages(messages: list[dict[str, Any]]) -> None:
             cs = message["createSurface"]
             if not isinstance(cs, dict) or not cs.get("surfaceId"):
                 raise ValidationError("createSurface requires a non-empty surfaceId.")
+            if cs.get("catalogId") != GE_COMPOSITE_CATALOG_ID:
+                raise ValidationError("createSurface must use the GE composite catalogId.")
+            if "theme" in cs:
+                Draft202012Validator(theme_schema, registry=registry).validate(cs["theme"])
+            created.add(cs["surfaceId"])
+            data_models.setdefault(cs["surfaceId"], {})
             continue
         if "updateComponents" in message:
             uc = message["updateComponents"]
             if not isinstance(uc, dict) or not isinstance(uc.get("components"), list):
                 raise ValidationError("updateComponents requires a components list.")
+            sid = uc.get("surfaceId")
+            if full and sid not in created:
+                raise ValidationError(
+                    f"updateComponents for {sid!r} precedes its createSurface."
+                )
             for comp in uc["components"]:
                 if not isinstance(comp, dict) or not comp.get("id"):
                     raise ValidationError("Every component requires a non-empty id.")
@@ -213,10 +407,27 @@ def _validate_ge_composite_messages(messages: list[dict[str, Any]]) -> None:
                     **components_map[comp_type],
                 }
                 Draft202012Validator(wrapped_schema, registry=registry).validate(comp)
+            components_by_surface.setdefault(sid, []).extend(uc["components"])
             continue
-        if "updateDataModel" in message or "deleteSurface" in message:
+        if "updateDataModel" in message:
+            udm = message["updateDataModel"]
+            if not isinstance(udm, dict) or not udm.get("surfaceId") or (
+                full and udm.get("surfaceId") not in created
+            ):
+                raise ValidationError("updateDataModel requires a created surfaceId.")
+            if "path" in udm and not str(udm["path"]).startswith("/"):
+                raise ValidationError("updateDataModel path must be a JSON pointer.")
+            sid = udm["surfaceId"]
+            data_models[sid] = apply_data_model_update(data_models.get(sid, {}), udm)
+            continue
+        if "deleteSurface" in message:
             continue
         raise ValidationError(f"Unsupported A2UI v0.9 message keys: {list(message)}")
+
+    if not full:
+        return
+    for sid, comps in components_by_surface.items():
+        _validate_surface_graph(sid, comps, data_models.get(sid, {}))
 
 
 def validate_a2ui_message(message: dict[str, Any]) -> None:
@@ -225,7 +436,7 @@ def validate_a2ui_message(message: dict[str, Any]) -> None:
         isinstance(message.get("createSurface"), dict)
         and message["createSurface"].get("catalogId") == GE_COMPOSITE_CATALOG_ID
     ):
-        _validate_ge_composite_messages([message])
+        _validate_ge_composite_messages([message], full=False)
         return
     _schema_validator().validate(message)
 
@@ -401,6 +612,7 @@ def build_v09_surface(
             "createSurface": {
                 "surfaceId": surface_id,
                 "catalogId": A2UI_CATALOG_ID,
+                "theme": dict(GE_THEME),
             },
         },
         {
@@ -408,6 +620,43 @@ def build_v09_surface(
             "updateComponents": {
                 "surfaceId": surface_id,
                 "components": normalized,
+            },
+        },
+    ]
+
+
+def assemble_surface(
+    surface_id: str,
+    components: list[dict[str, Any]],
+    data: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """Build the canonical 3-message v0.9 surface: create, components, data model.
+
+    components must already contain an id == 'root' component. Visible
+    strings are normalized to renderer-safe ASCII by normalize_a2ui_component.
+    """
+    return [
+        {
+            "version": "v0.9",
+            "createSurface": {
+                "surfaceId": surface_id,
+                "catalogId": A2UI_CATALOG_ID,
+                "theme": dict(GE_THEME),
+            },
+        },
+        {
+            "version": "v0.9",
+            "updateComponents": {
+                "surfaceId": surface_id,
+                "components": [normalize_a2ui_component(c) for c in components],
+            },
+        },
+        {
+            "version": "v0.9",
+            "updateDataModel": {
+                "surfaceId": surface_id,
+                "path": "/",
+                "value": data or {},
             },
         },
     ]
@@ -733,6 +982,78 @@ def _v08_components_for_composite(component: dict[str, Any]) -> list[dict[str, A
             },
         ]
 
+    if ctype in ("MaterialGridList", "Canvas", "MaterialTab"):
+        return [
+            {
+                "id": cid,
+                "component": {
+                    "Column": {"children": {"explicitList": list(component.get("children", []))}}
+                },
+            }
+        ]
+
+    if ctype == "MaterialTabs":
+        tab_ids = []
+        extra_tabs: list[dict[str, Any]] = []
+        for idx, tab in enumerate(component.get("tabs") or []):
+            hid = f"{cid}__t{idx}"
+            tab_ids.append(hid)
+            extra_tabs.append(
+                {
+                    "id": hid,
+                    "component": {
+                        "Text": {
+                            "text": _v08_dynamic_value(str(tab.get("label", ""))),
+                            "usageHint": "h4",
+                        }
+                    },
+                }
+            )
+            if isinstance(tab.get("content"), str):
+                tab_ids.append(tab["content"])
+        return [
+            {"id": cid, "component": {"Column": {"children": {"explicitList": tab_ids}}}},
+            *extra_tabs,
+        ]
+
+    if ctype == "MaterialProgressSpinner":
+        val = float(component.get("value", 0) or 0)
+        return [
+            {
+                "id": cid,
+                "component": {
+                    "Text": {
+                        "text": _v08_dynamic_value(f"{val:.0f}%"),
+                        "usageHint": "h3",
+                    }
+                },
+            }
+        ]
+
+    if ctype in (
+        "MaterialMenu", "MaterialSelect", "MaterialChips", "MaterialSlider",
+        "MaterialSlideToggle", "MaterialButtonToggle", "MaterialRadioButton",
+        "MaterialIconButton", "IFrameSrcdoc", "IFrameUrl",
+    ):
+        label = (
+            component.get("label")
+            or component.get("ariaLabel")
+            or component.get("title")
+            or ctype
+        )
+        note = " (interactive control - open in an A2UI v0.9 client)" if ctype != "MaterialIconButton" else ""
+        return [
+            {
+                "id": cid,
+                "component": {
+                    "Text": {
+                        "text": _v08_dynamic_value(f"{label}{note}"),
+                        "usageHint": "caption",
+                    }
+                },
+            }
+        ]
+
     if ctype == "VegaChart":
         spec = component.get("spec", {})
         title = spec.get("title", "Telemetry Chart") if isinstance(spec, dict) else "Chart"
@@ -751,10 +1072,51 @@ def _v08_components_for_composite(component: dict[str, Any]) -> list[dict[str, A
     return [_v08_component(component)]
 
 
+def _substitute_bindings(value: Any, model: dict[str, Any]) -> Any:
+    if isinstance(value, dict):
+        if set(value) == {"path"} and isinstance(value["path"], str):
+            try:
+                return resolve_json_pointer(model, value["path"])
+            except KeyError:
+                return ""
+        return {k: _substitute_bindings(v, model) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_substitute_bindings(v, model) for v in value]
+    return value
+
+
+def _resolve_bindings_for_v08(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Inline v0.9 data-model bindings as literals (v0.8 downgrade has no bindings)."""
+    models: dict[str, dict[str, Any]] = {}
+    for message in messages:
+        udm = message.get("updateDataModel")
+        if isinstance(udm, dict) and udm.get("surfaceId"):
+            sid = udm["surfaceId"]
+            models[sid] = apply_data_model_update(models.get(sid, {}), udm)
+    out: list[dict[str, Any]] = []
+    for message in messages:
+        update = message.get("updateComponents")
+        if isinstance(update, dict):
+            model = models.get(update.get("surfaceId"), {})
+            message = {
+                **message,
+                "updateComponents": {
+                    **update,
+                    "components": [
+                        _substitute_bindings(c, model)
+                        for c in update.get("components", [])
+                    ],
+                },
+            }
+        out.append(message)
+    return out
+
+
 def convert_v09_messages_to_v08(
     messages: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     """Convert canonical v0.9 surface messages to GE-compatible A2UI v0.8."""
+    messages = _resolve_bindings_for_v08(messages)
     roots = {}
     for message in messages:
         update = message.get("updateComponents")
@@ -798,10 +1160,8 @@ def convert_v09_messages_to_v08(
                 }
             )
         elif "updateDataModel" in message:
-            logger.warning(
-                "Dropping v0.9 updateDataModel because it has no lossless v0.8 "
-                "dataModelUpdate conversion."
-            )
+            # Bindings were inlined as literals by _resolve_bindings_for_v08.
+            continue
         elif isinstance((delete := message.get("deleteSurface")), dict):
             converted.append({"deleteSurface": delete})
     return converted

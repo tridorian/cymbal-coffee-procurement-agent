@@ -1,0 +1,134 @@
+[
+  {
+    "version": "v0.9",
+    "createSurface": {
+      "surfaceId": "vegachart_example",
+      "catalogId": "https://www.gstatic.com/vertexaisearch/a2ui/v0_9/gemini_enterprise_composite_catalog.json",
+      "theme": {
+        "primaryColor": "#00897B",
+        "font": "Google Sans"
+      }
+    }
+  },
+  {
+    "version": "v0.9",
+    "updateComponents": {
+      "surfaceId": "vegachart_example",
+      "components": [
+        {
+          "id": "root",
+          "component": "MaterialCard",
+          "appearance": "outlined",
+          "children": [
+            "col"
+          ]
+        },
+        {
+          "id": "col",
+          "component": "MaterialColumn",
+          "align": "stretch",
+          "children": [
+            "title",
+            "chart"
+          ]
+        },
+        {
+          "id": "title",
+          "component": "MaterialText",
+          "text": "Fill levels",
+          "usageHint": "h3"
+        },
+        {
+          "id": "chart",
+          "component": "VegaChart",
+          "height": 220,
+          "spec": {
+            "path": "/charts/levels"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "version": "v0.9",
+    "updateDataModel": {
+      "surfaceId": "vegachart_example",
+      "path": "/",
+      "value": {
+        "charts": {
+          "levels": {
+            "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
+            "data": {
+              "values": [
+                {
+                  "bin": "Dark Roast",
+                  "percent": 12,
+                  "status": "CRITICAL"
+                },
+                {
+                  "bin": "Whole Milk",
+                  "percent": 64,
+                  "status": "OPTIMAL"
+                }
+              ]
+            },
+            "layer": [
+              {
+                "mark": {
+                  "type": "bar",
+                  "cornerRadiusEnd": 3
+                },
+                "encoding": {
+                  "y": {
+                    "field": "bin",
+                    "type": "nominal",
+                    "title": null
+                  },
+                  "x": {
+                    "field": "percent",
+                    "type": "quantitative",
+                    "scale": {
+                      "domain": [
+                        0,
+                        100
+                      ]
+                    }
+                  },
+                  "color": {
+                    "field": "status",
+                    "type": "nominal",
+                    "scale": {
+                      "domain": [
+                        "CRITICAL",
+                        "OPTIMAL"
+                      ],
+                      "range": [
+                        "#D93025",
+                        "#00897B"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "mark": {
+                  "type": "rule",
+                  "strokeDash": [
+                    6,
+                    4
+                  ],
+                  "color": "#D93025"
+                },
+                "encoding": {
+                  "x": {
+                    "datum": 15
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+]
