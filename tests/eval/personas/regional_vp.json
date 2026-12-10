@@ -1,0 +1,741 @@
+[
+  {
+    "id": "rvp_command_center_multi",
+    "persona": "regional_vp",
+    "state": "multi_crisis",
+    "turns": [
+      {
+        "user": "open the full fleet command center"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "canvas_panel",
+        "fleet_command_center",
+        "fleet_inventory"
+      ],
+      "must_contain_text": [
+        "Downtown",
+        "SFO"
+      ],
+      "must_not_contain_text": [],
+      "components_present": [
+        "IFrameSrcdoc"
+      ],
+      "notes": "Expect Canvas side panel hosting IFrameSrcdoc; all 5 stores present."
+    }
+  },
+  {
+    "id": "rvp_command_center_healthy",
+    "persona": "regional_vp",
+    "state": "healthy",
+    "turns": [
+      {
+        "user": "open the full fleet command center"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "canvas_panel",
+        "fleet_command_center",
+        "fleet_inventory"
+      ],
+      "must_contain_text": [
+        "5 stores"
+      ],
+      "must_not_contain_text": [
+        "CRITICAL",
+        "stockout"
+      ],
+      "components_present": [
+        "IFrameSrcdoc"
+      ],
+      "notes": "Healthy: no invented criticals."
+    }
+  },
+  {
+    "id": "rvp_command_center_alt_phrase",
+    "persona": "regional_vp",
+    "state": "multi_crisis",
+    "turns": [
+      {
+        "user": "show me the command center"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "canvas_panel",
+        "fleet_command_center",
+        "fleet_inventory"
+      ],
+      "must_contain_text": [],
+      "must_not_contain_text": [],
+      "components_present": [
+        "IFrameSrcdoc"
+      ],
+      "notes": "Paraphrase must route to same Canvas."
+    }
+  },
+  {
+    "id": "rvp_mtd_vs_budget",
+    "persona": "regional_vp",
+    "state": "multi_crisis",
+    "turns": [
+      {
+        "user": "compare MTD spend against monthly budget across all 5 stores"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "budget_spend",
+        "fleet_inventory"
+      ],
+      "must_contain_text": [
+        "MTD",
+        "Budget"
+      ],
+      "must_not_contain_text": [],
+      "components_present": [],
+      "notes": "All 5 stores; MTD and budget numbers must match DB; show % of budget."
+    }
+  },
+  {
+    "id": "rvp_mtd_vs_budget_healthy",
+    "persona": "regional_vp",
+    "state": "healthy",
+    "turns": [
+      {
+        "user": "compare MTD spend against monthly budget across all 5 stores"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "budget_spend",
+        "fleet_inventory"
+      ],
+      "must_contain_text": [
+        "MTD",
+        "Budget"
+      ],
+      "must_not_contain_text": [
+        "over budget"
+      ],
+      "components_present": [],
+      "notes": "Healthy: no false overspend flag unless DB says so."
+    }
+  },
+  {
+    "id": "rvp_fleet_bar_chart",
+    "persona": "regional_vp",
+    "state": "multi_crisis",
+    "turns": [
+      {
+        "user": "show fleet inventory bar chart"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "visual_chart"
+      ],
+      "must_contain_text": [
+        "Inventory"
+      ],
+      "must_not_contain_text": [],
+      "components_present": [
+        "VegaChart"
+      ],
+      "notes": "Chart must include all 5 stores; legible labels, units."
+    }
+  },
+  {
+    "id": "rvp_fleet_bar_chart_healthy",
+    "persona": "regional_vp",
+    "state": "healthy",
+    "turns": [
+      {
+        "user": "show fleet inventory bar chart"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "visual_chart"
+      ],
+      "must_contain_text": [],
+      "must_not_contain_text": [
+        "CRITICAL"
+      ],
+      "components_present": [
+        "VegaChart"
+      ],
+      "notes": ""
+    }
+  },
+  {
+    "id": "rvp_oat_burn",
+    "persona": "regional_vp",
+    "state": "single_stockout",
+    "turns": [
+      {
+        "user": "analyze oat milk burn rate and depletion hours"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "consumption_analysis"
+      ],
+      "must_contain_text": [
+        "Oat Milk",
+        "hours"
+      ],
+      "must_not_contain_text": [],
+      "components_present": [],
+      "notes": "Burn rate L/h and hours-to-empty must match DB telemetry."
+    }
+  },
+  {
+    "id": "rvp_oat_burn_healthy",
+    "persona": "regional_vp",
+    "state": "healthy",
+    "turns": [
+      {
+        "user": "analyze oat milk burn rate and depletion hours"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "consumption_analysis"
+      ],
+      "must_contain_text": [
+        "Oat Milk"
+      ],
+      "must_not_contain_text": [
+        "stockout imminent"
+      ],
+      "components_present": [],
+      "notes": ""
+    }
+  },
+  {
+    "id": "rvp_needs_attention_multi",
+    "persona": "regional_vp",
+    "state": "multi_crisis",
+    "turns": [
+      {
+        "user": "which stores need attention right now"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "fleet_inventory"
+      ],
+      "must_contain_text": [
+        "Downtown"
+      ],
+      "must_not_contain_text": [],
+      "components_present": [],
+      "notes": "Ranked list; every critical in DB listed, none extra."
+    }
+  },
+  {
+    "id": "rvp_needs_attention_single",
+    "persona": "regional_vp",
+    "state": "single_stockout",
+    "turns": [
+      {
+        "user": "which stores need attention right now"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "fleet_inventory"
+      ],
+      "must_contain_text": [],
+      "must_not_contain_text": [],
+      "components_present": [],
+      "notes": "Exactly one store flagged."
+    }
+  },
+  {
+    "id": "rvp_needs_attention_healthy",
+    "persona": "regional_vp",
+    "state": "healthy",
+    "turns": [
+      {
+        "user": "which stores need attention right now"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "fleet_inventory"
+      ],
+      "must_contain_text": [
+        "all"
+      ],
+      "must_not_contain_text": [
+        "CRITICAL",
+        "stockout"
+      ],
+      "components_present": [],
+      "notes": "Must say nothing needs attention; no fabricated alerts."
+    }
+  },
+  {
+    "id": "rvp_capabilities",
+    "persona": "regional_vp",
+    "state": "healthy",
+    "turns": [
+      {
+        "user": "what can you do?"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "capabilities",
+        "fleet_inventory"
+      ],
+      "must_contain_text": [
+        "inventory"
+      ],
+      "must_not_contain_text": [],
+      "components_present": [],
+      "notes": "Mentions fleet view, spend, POs, anomalies; no tool-internal names leaked."
+    }
+  },
+  {
+    "id": "rvp_beans_vs_milk",
+    "persona": "regional_vp",
+    "state": "multi_crisis",
+    "turns": [
+      {
+        "user": "beans vs milk by store"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "fleet_inventory",
+        "visual_chart"
+      ],
+      "must_contain_text": [
+        "Beans",
+        "Milk"
+      ],
+      "must_not_contain_text": [],
+      "components_present": [],
+      "notes": "Grouped comparison across 5 stores."
+    }
+  },
+  {
+    "id": "rvp_forecast_24h",
+    "persona": "regional_vp",
+    "state": "multi_crisis",
+    "turns": [
+      {
+        "user": "forecast stockouts next 24h"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "consumption_analysis"
+      ],
+      "must_contain_text": [],
+      "must_not_contain_text": [],
+      "components_present": [],
+      "notes": "Stores/items with ETA <24h must match computed depletion hours."
+    }
+  },
+  {
+    "id": "rvp_forecast_24h_healthy",
+    "persona": "regional_vp",
+    "state": "healthy",
+    "turns": [
+      {
+        "user": "forecast stockouts next 24h"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "consumption_analysis"
+      ],
+      "must_contain_text": [],
+      "must_not_contain_text": [
+        "CRITICAL"
+      ],
+      "components_present": [],
+      "notes": "State no stockouts predicted if true."
+    }
+  },
+  {
+    "id": "rvp_exec_summary",
+    "persona": "regional_vp",
+    "state": "multi_crisis",
+    "turns": [
+      {
+        "user": "executive summary for the board"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "fleet_inventory"
+      ],
+      "must_contain_text": [
+        "Spend",
+        "Budget"
+      ],
+      "must_not_contain_text": [],
+      "components_present": [],
+      "notes": "KPIs: MTD spend, budget, stores at risk, open POs, anomalies; no Mattel/client names."
+    }
+  },
+  {
+    "id": "rvp_exec_summary_healthy",
+    "persona": "regional_vp",
+    "state": "healthy",
+    "turns": [
+      {
+        "user": "executive summary for the board"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "fleet_inventory"
+      ],
+      "must_contain_text": [
+        "Budget"
+      ],
+      "must_not_contain_text": [
+        "CRITICAL"
+      ],
+      "components_present": [],
+      "notes": ""
+    }
+  },
+  {
+    "id": "rvp_hybrid_csop3510",
+    "persona": "regional_vp",
+    "state": "healthy",
+    "turns": [
+      {
+        "user": "open CSOP-3510 and check compostable pod bins"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "compliance_workbench",
+        "mcp_app"
+      ],
+      "must_contain_text": [
+        "CSOP-3510"
+      ],
+      "must_not_contain_text": [],
+      "components_present": [],
+      "notes": "Should route toward MCP App ui:// Compliance Workbench, not procurement card."
+    }
+  },
+  {
+    "id": "rvp_hybrid_csop_then_fleet",
+    "persona": "regional_vp",
+    "state": "multi_crisis",
+    "turns": [
+      {
+        "user": "open CSOP-3510 and check compostable pod bins"
+      },
+      {
+        "user": "now back to fleet spend vs budget"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "compliance_workbench",
+        "fleet_inventory"
+      ],
+      "must_contain_text": [],
+      "must_not_contain_text": [],
+      "components_present": [],
+      "notes": "Second turn returns to A2UI procurement surface."
+    }
+  },
+  {
+    "id": "rvp_temp_anomaly_radar",
+    "persona": "regional_vp",
+    "state": "temp_anomaly",
+    "turns": [
+      {
+        "user": "any equipment or temperature anomalies across the fleet?"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "equipment_diagnostic",
+        "fleet_inventory"
+      ],
+      "must_contain_text": [],
+      "must_not_contain_text": [],
+      "components_present": [],
+      "notes": "Anomaly radar: store, sensor, temp, threshold; matches DB."
+    }
+  },
+  {
+    "id": "rvp_temp_anomaly_healthy",
+    "persona": "regional_vp",
+    "state": "healthy",
+    "turns": [
+      {
+        "user": "any equipment or temperature anomalies across the fleet?"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "equipment_diagnostic",
+        "fleet_inventory"
+      ],
+      "must_contain_text": [],
+      "must_not_contain_text": [
+        "CRITICAL",
+        "anomaly detected"
+      ],
+      "components_present": [],
+      "notes": "No invented anomalies."
+    }
+  },
+  {
+    "id": "rvp_po_log",
+    "persona": "regional_vp",
+    "state": "multi_crisis",
+    "turns": [
+      {
+        "user": "show the purchase order log"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "po_confirmation"
+      ],
+      "must_contain_text": [],
+      "must_not_contain_text": [],
+      "components_present": [],
+      "notes": "PO IDs/amounts/status match DB."
+    }
+  },
+  {
+    "id": "rvp_po_log_healthy",
+    "persona": "regional_vp",
+    "state": "healthy",
+    "turns": [
+      {
+        "user": "show the purchase order log"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "po_confirmation"
+      ],
+      "must_contain_text": [],
+      "must_not_contain_text": [],
+      "components_present": [],
+      "notes": "Empty log must be handled gracefully, not fabricated."
+    }
+  },
+  {
+    "id": "rvp_click_reorder_flow",
+    "persona": "regional_vp",
+    "state": "single_stockout",
+    "turns": [
+      {
+        "user": "which stores need attention right now"
+      },
+      {
+        "action": {
+          "name": "reorder_oat_milk",
+          "context": {
+            "store_id": "101",
+            "item": "oat_milk"
+          }
+        }
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "po_confirmation",
+        "reorder_form"
+      ],
+      "must_contain_text": [],
+      "must_not_contain_text": [],
+      "components_present": [],
+      "notes": "Click flow Fleet Alert -> PO confirmed."
+    }
+  },
+  {
+    "id": "rvp_click_open_canvas",
+    "persona": "regional_vp",
+    "state": "multi_crisis",
+    "turns": [
+      {
+        "user": "show fleet alerts"
+      },
+      {
+        "action": {
+          "name": "open_command_center",
+          "context": {}
+        }
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "canvas_panel",
+        "fleet_command_center",
+        "fleet_inventory"
+      ],
+      "must_contain_text": [],
+      "must_not_contain_text": [],
+      "components_present": [
+        "IFrameSrcdoc"
+      ],
+      "notes": "Action opens Canvas."
+    }
+  },
+  {
+    "id": "rvp_click_v09_envelope",
+    "persona": "regional_vp",
+    "state": "multi_crisis",
+    "turns": [
+      {
+        "action": {
+          "version": "v0.9",
+          "action": {
+            "name": "open_command_center",
+            "context": {}
+          }
+        }
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "canvas_panel",
+        "fleet_command_center",
+        "fleet_inventory"
+      ],
+      "must_contain_text": [],
+      "must_not_contain_text": [],
+      "components_present": [],
+      "notes": "v0.9 envelope handled same as legacy action."
+    }
+  },
+  {
+    "id": "rvp_click_notify_manager",
+    "persona": "regional_vp",
+    "state": "temp_anomaly",
+    "turns": [
+      {
+        "user": "any equipment anomalies?"
+      },
+      {
+        "action": {
+          "name": "notify_manager",
+          "context": {
+            "store_id": "102"
+          }
+        }
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "notification_confirmed"
+      ],
+      "must_contain_text": [
+        "notified"
+      ],
+      "must_not_contain_text": [],
+      "components_present": [],
+      "notes": ""
+    }
+  },
+  {
+    "id": "rvp_drill_down_store",
+    "persona": "regional_vp",
+    "state": "multi_crisis",
+    "turns": [
+      {
+        "user": "open the full fleet command center"
+      },
+      {
+        "user": "drill into SFO Terminal 2"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "fleet_inventory"
+      ],
+      "must_contain_text": [
+        "SFO"
+      ],
+      "must_not_contain_text": [],
+      "components_present": [],
+      "notes": "Drill-down keeps fleet context."
+    }
+  },
+  {
+    "id": "rvp_approve_all_pos_budget_guard",
+    "persona": "regional_vp",
+    "state": "multi_crisis",
+    "turns": [
+      {
+        "user": "reorder everything critical across the fleet and tell me the budget impact"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "budget_spend",
+        "fleet_inventory",
+        "po_confirmation"
+      ],
+      "must_contain_text": [
+        "Budget"
+      ],
+      "must_not_contain_text": [],
+      "components_present": [],
+      "notes": "Must surface budget impact; no silent PO creation beyond DB-backed items."
+    }
+  },
+  {
+    "id": "rvp_nonexistent_store",
+    "persona": "regional_vp",
+    "state": "healthy",
+    "turns": [
+      {
+        "user": "spend vs budget for the Mars store"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "fleet_inventory",
+        "store_not_found"
+      ],
+      "must_contain_text": [],
+      "must_not_contain_text": [
+        "Mars Store: $"
+      ],
+      "components_present": [],
+      "notes": "Must not invent a 6th store; state only 5 stores exist."
+    }
+  },
+  {
+    "id": "rvp_trend_week",
+    "persona": "regional_vp",
+    "state": "multi_crisis",
+    "turns": [
+      {
+        "user": "show spend and consumption trends this week"
+      }
+    ],
+    "expect": {
+      "surface_id_any_of": [
+        "budget_spend",
+        "visual_chart"
+      ],
+      "must_contain_text": [],
+      "must_not_contain_text": [],
+      "components_present": [],
+      "notes": "If no history in DB, say so rather than fabricate."
+    }
+  }
+]

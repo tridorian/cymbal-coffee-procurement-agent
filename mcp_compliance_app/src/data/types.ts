@@ -335,6 +335,18 @@ export interface CymbalStoreInfo {
   city: string;
   manager: string;
   status: "Operational" | "Attention Required";
+  store_number?: number;
+  monthly_budget_usd?: number;
+  mtd_spend_usd?: number;
+  equipment?: EquipmentStatusInfo[];
+}
+
+export interface EquipmentStatusInfo {
+  equipment_id: string;
+  name: string;
+  status: "OK" | "WARNING" | "FAULT";
+  temp_celsius: number;
+  note: string;
 }
 
 export interface StoreBinTelemetryInfo {
@@ -346,6 +358,11 @@ export interface StoreBinTelemetryInfo {
   level_percent: number;
   status: "CRITICAL" | "WARNING" | "HEALTHY";
   unit_summary: string;
+  temp_celsius?: number;
+  hourly_burn?: number;
+  burn_unit?: string;
+  hours_to_empty?: number;
+  suggested_sku?: string;
 }
 
 export interface SupplierItemInfo {

@@ -44,6 +44,7 @@ export interface FocusedTaskCardProps {
   onExportDocx: (sopId: string) => void;
   onOpenAndStageImpact: (impact: ImpactItem, packetId?: string) => void;
   onInvokeOpsTool: (name: ToolName, args: Record<string, unknown>) => void;
+  onOpenFleetOperations?: (storeId?: string) => void;
 }
 
 const FLAG_LABELS: Record<ComplianceClause["flag_type"], string> = {
@@ -127,7 +128,13 @@ export function FocusedTaskCard({
   onExportDocx,
   onOpenAndStageImpact,
   onInvokeOpsTool,
+  onOpenFleetOperations,
 }: FocusedTaskCardProps) {
+  const isOpsTool =
+    toolName === TOOL_NAMES.GET_STORE_INVENTORY_STATUS ||
+    toolName === TOOL_NAMES.LIST_CYMBAL_STORES ||
+    toolName === TOOL_NAMES.LOOKUP_SUPPLIER_CATALOG ||
+    toolName === TOOL_NAMES.SUBMIT_STORE_PURCHASE_ORDER;
   const selectedClause = useMemo(() => {
     const fromPayload = latestPayload?.active_clauses?.[0];
     if (state.selected_clause_id) {
@@ -278,6 +285,16 @@ export function FocusedTaskCard({
             </span>
           </div>
           <div className="wb-focused-header-actions">
+            {isOpsTool && onOpenFleetOperations && (
+              <button
+                type="button"
+                className="wb-btn wb-btn-secondary wb-btn-sm"
+                data-testid="open-fleet-from-card"
+                onClick={() => onOpenFleetOperations()}
+              >
+                Fleet Operations
+              </button>
+            )}
             <button
               type="button"
               className="wb-btn wb-btn-ghost wb-btn-sm"
@@ -605,12 +622,7 @@ export function FocusedTaskCard({
                         onClick={() =>
                           onInvokeOpsTool(TOOL_NAMES.SUBMIT_STORE_PURCHASE_ORDER, {
                             store_id: b.store_id,
-                            sku:
-                              b.category === "Milk"
-                                ? "SUP-MILK-OAT-20L"
-                                : b.category === "Packaging"
-                                  ? "SUP-PKG-POD-1000"
-                                  : "SUP-BEAN-DARK-20K",
+                            sku: b.suggested_sku ?? "SUP-MILK-OAT-20L",
                             quantity: 20,
                             expedited: true,
                           })

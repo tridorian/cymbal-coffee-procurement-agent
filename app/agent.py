@@ -19,6 +19,7 @@ from app.a2ui_config import (
     a2ui_system_prompt,
     build_v09_surface,
     normalize_a2ui_messages,
+    validate_a2ui_messages,
 )
 
 
@@ -97,6 +98,13 @@ def extract_a2ui_messages(data):
 
     _walk(data)
     return messages
+
+
+def _user_query(callback_context) -> str:
+    """Return the end user's latest text from an ADK callback context, if any."""
+    content = getattr(callback_context, "user_content", None)
+    parts = getattr(content, "parts", None) or []
+    return " ".join(p.text for p in parts if getattr(p, "text", None)).strip()
 
 
 def a2ui_callback(
@@ -192,11 +200,21 @@ def a2ui_callback(
 
         if a2ui_messages:
             a2ui_messages = normalize_a2ui_messages(a2ui_messages)
+            if any("createSurface" in m for m in a2ui_messages):
+                try:
+                    validate_a2ui_messages(a2ui_messages)
+                except Exception as exc:  # invalid model card -> live data card
+                    logger.warning("Model A2UI card invalid (%s); using live card.", exc)
+                    a2ui_messages = []
 
+        used_live_card = False
         if not a2ui_messages:
             from app.a2ui_generator import get_scenario_card
-            a2ui_messages = get_scenario_card(query=text, text=text)
 
+            a2ui_messages = get_scenario_card(
+                query=_user_query(callback_context) or text, text=text
+            )
+            used_live_card = True
 
         # Log for debugging
         logger.info(f"--- A2UI Callback raw text:\n{text[:300]}...")
@@ -221,6 +239,13 @@ def a2ui_callback(
         summary_text = re.sub(r"```(?:json)?.*", "", summary_text, flags=re.DOTALL)
         summary_text = re.sub(r"\{\s*\"(?:kind|metadata|data|beginRendering|surfaceUpdate|id)\".*", "", summary_text, flags=re.DOTALL)
         summary_text = re.sub(r"\[\s*\{\s*\"(?:kind|metadata|data|beginRendering|surfaceUpdate|id)\".*", "", summary_text, flags=re.DOTALL).strip()
+
+        if used_live_card:
+            # The card is built from live data; describe the card, not the
+            # model's guess, so prose and card cannot contradict each other.
+            from app.a2ui_generator import card_summary
+
+            summary_text = card_summary(a2ui_messages)
 
         if not summary_text:
             summary_text = "\u200b"  # zero-width space fallback
