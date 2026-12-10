@@ -287,21 +287,29 @@ def test_canvas_cockpit_is_self_contained_and_live(crisis_db):
     root = comps["root"]
     assert root["component"] == "Canvas" and root["autoOpen"] is True
     assert root["cardIcon"] == "space_dashboard"
-    frame = comps["cockpit_frame"]
-    assert frame["component"] == "IFrameSrcdoc"
-    html = frame["htmlContent"]
-    assert html.isascii()
-    assert "https://" not in html and "http://" not in html
-    assert "<script src" not in html and "<link " not in html
-    assert "default-src 'none'" in html
-    for needle in ("prefers-color-scheme", "<svg", "a2ui_action", "Anomaly radar", "Purchase order log"):
-        assert needle in html
-    payload = json.loads(html.split("var D=")[1].split(";\nvar scope")[0])
-    assert len(payload["stores"]) == 5
-    levels = {b["k"]: b["l"] for s in payload["stores"] for b in s["bins"] if s["id"] == "downtown-flagship"}
-    assert levels["oat-milk"] == 6.0
-    assert payload["anomalies"] and payload["anomalies"][0]["sev"] == "crit"
+    assert all(c["component"] != "IFrameSrcdoc" for c in comps.values())
+    tabs = comps["tabs"]
+    assert tabs["component"] == "MaterialTabs"
+    assert [t["label"].split(" (")[0] for t in tabs["tabs"]] == [
+        "Overview",
+        "Cold Chain",
+        "Spend",
+        "PO Log",
+    ]
+    data = _data(messages)
+    assert data["activeTab"] == 0
+    assert data["charts"]["fleet_bars"]["data"]["values"]
+    assert len(data["lowest_rows"]) == 5
+    levels = {r["store"]: r["level"] for r in data["lowest_rows"]}
+    assert levels["Downtown Flagship"] == "6.0%"
+    assert data["anom_rows"] and data["anom_rows"][0]["severity"] == "CRITICAL"
     assert "2 critical" in root["cardDescription"]
+    assert all(
+        isinstance(v, str)
+        for key in ("lowest_rows", "spend_rows", "po_rows", "anom_rows")
+        for row in data[key]
+        for v in row.values()
+    )
 
 
 def test_po_and_delivery_cards_read_persisted_po(fleet_db):

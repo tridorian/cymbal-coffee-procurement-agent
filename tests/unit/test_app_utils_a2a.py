@@ -261,7 +261,8 @@ async def test_custom_a2a_executor_v09_button_click_routes_without_llm(healthy_d
     assert data[0]["createSurface"]["surfaceId"] == "fleet_command_center-t1"
     components = {c["id"]: c for c in data[1]["updateComponents"]["components"]}
     assert components["root"]["component"] == "Canvas"
-    assert components["cockpit_frame"]["component"] == "IFrameSrcdoc"
+    assert components["tabs"]["component"] == "MaterialTabs"
+    assert all(c["component"] != "IFrameSrcdoc" for c in components.values())
     assert "Live Fleet Command Center" in texts[0]
     executor._runner.run_async.assert_not_called()
 

@@ -20,7 +20,7 @@
       ],
       "must_not_contain_text": [],
       "components_present": [
-        "IFrameSrcdoc"
+        "MaterialTabs"
       ],
       "notes": "Expect Canvas side panel hosting IFrameSrcdoc; all 5 stores present."
     }
@@ -48,7 +48,7 @@
         "stockout"
       ],
       "components_present": [
-        "IFrameSrcdoc"
+        "MaterialTabs"
       ],
       "notes": "Healthy: no invented criticals."
     }
@@ -71,7 +71,7 @@
       "must_contain_text": [],
       "must_not_contain_text": [],
       "components_present": [
-        "IFrameSrcdoc"
+        "MaterialTabs"
       ],
       "notes": "Paraphrase must route to same Canvas."
     }
@@ -588,7 +588,7 @@
       "must_contain_text": [],
       "must_not_contain_text": [],
       "components_present": [
-        "IFrameSrcdoc"
+        "MaterialTabs"
       ],
       "notes": "Action opens Canvas."
     }

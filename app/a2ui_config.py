@@ -138,7 +138,7 @@ PREFERRED GEMINI ENTERPRISE COMPOSITE CATALOG v0.9 COMPONENTS (use these, never 
 - MaterialSelect / MaterialChips: props = {{"options": [{{"label": "..", "value": ".."}}], "value": {{"path": "/x"}}}}
 - MaterialSlider: props = {{"min": 1, "max": 20, "step": 0.5, "value": {{"path": "/qty"}}}}; MaterialSlideToggle: props = {{"label": "..", "checked": {{"path": "/flag"}}}}
 - MaterialExpansionPanel: props = {{"title": "..", "description": "..", "expanded": false, "children": ["id"]}}
-- Canvas (must be the root): props = {{"cardTitle": "..", "cardIcon": "space_dashboard", "autoOpen": true, "children": ["panel"]}} wrapping an IFrameSrcdoc {{"htmlContent": "<html>..</html>", "height": 700}}
+- Canvas (must be the root): props = {{"cardTitle": "..", "cardIcon": "space_dashboard", "autoOpen": true, "children": ["panel"]}} wrapping native MaterialColumn, MaterialTabs, MaterialTable, and VegaChart components.
 
 STRICT RULES TO PREVENT FORM VALIDATION ERRORS:
 1. MaterialCard uses "children" (array of IDs) — NOT "child".
