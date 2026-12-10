@@ -69,6 +69,22 @@ def main() -> int:
     skill_dirs = package_gemini_skills.validate_skills()
     print(f"[preflight] skills/*/SKILL.md validation: {len(skill_dirs)} OK")
 
+    # 2c. Validate architecture diagrams exist as PNGs and match between docs/images & app/static/images
+    for img_name in (
+        "cymbal-unified-architecture.png",
+        "cymbal-agent-tool-topology.png",
+    ):
+        doc_img = REPO / "docs" / "images" / img_name
+        static_img = APP_DIR / "static" / "images" / img_name
+        assert doc_img.exists(), f"Missing diagram: {doc_img}"
+        assert static_img.exists(), f"Missing static diagram copy: {static_img}"
+        doc_bytes = doc_img.read_bytes()
+        assert doc_bytes.startswith(b"\x89PNG"), f"Not a valid PNG: {doc_img}"
+        assert doc_bytes == static_img.read_bytes(), (
+            f"Diagram mismatch between {doc_img} and {static_img}; run scripts/generate_architecture_diagrams.py"
+        )
+    print("[preflight] architecture diagram PNGs & static parity: OK")
+
     # 3. Run pytest on all non-ADK unit tests
     _setup_stubs()
     import pytest

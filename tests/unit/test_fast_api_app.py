@@ -49,6 +49,18 @@ def test_dashboard_endpoint():
     assert "Cymbal Coffee Roasters" in res2.text
 
 
+def test_static_architecture_diagrams_served():
+    """GET /static/images/*.png must serve both architecture diagrams as PNGs."""
+    for name in (
+        "cymbal-unified-architecture.png",
+        "cymbal-agent-tool-topology.png",
+    ):
+        res = client.get(f"/static/images/{name}")
+        assert res.status_code == 200
+        assert res.headers.get("content-type", "").startswith("image/png")
+        assert res.content.startswith(b"\x89PNG")
+
+
 def test_dashboard_api_endpoints():
     """Test dashboard data, health, and 60m default simulation API routes."""
     res_health = client.get("/health")
