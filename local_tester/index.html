@@ -1,1099 +1,249 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en" data-theme="dark">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>A2UI Local Tester — Cymbal Coffee</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
-  <style>
-    :root {
-      --bg: #0d1117;
-      --surface: #161b22;
-      --surface2: #1e2530;
-      --border: #30363d;
-      --text: #e6edf3;
-      --text-muted: #8b949e;
-      --accent: #f59e0b;
-      --accent-dim: rgba(245,158,11,.15);
-      --red: #f85149;
-      --green: #3fb950;
-      --blue: #58a6ff;
-      --radius: 10px;
-      --font: 'Inter', system-ui, sans-serif;
-    }
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A2UI v0.9 Component Studio · Cymbal Coffee</title>
+<style>
+/* ===================== Theme tokens (GE Material 3) ===================== */
+:root[data-theme="dark"] {
+  --c-bg: #131314; --c-surface: #1e1f20; --c-surface2: #282a2c; --c-surface3: #333537;
+  --c-on: #e3e3e3; --c-muted: #c4c7c5; --c-dim: #8e918f; --c-outline: #444746;
+  --c-primary: #7fcfff; --c-on-primary: #00344c; --c-accent: #fdd663; --c-ok: #26d07b; --c-warn: #f28b82;
+  --c-primary-soft: rgba(127,207,255,.16); --shadow: 0 1px 3px rgba(0,0,0,.5), 0 4px 12px rgba(0,0,0,.35);
+  --stage: #0b0b0c; color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --c-bg: #ffffff; --c-surface: #f8fafd; --c-surface2: #f0f4f9; --c-surface3: #e3e8ee;
+  --c-on: #1f1f1f; --c-muted: #444746; --c-dim: #747775; --c-outline: #c4c7c5;
+  --c-primary: #0b57d0; --c-on-primary: #ffffff; --c-accent: #b06000; --c-ok: #146c2e; --c-warn: #b3261e;
+  --c-primary-soft: rgba(11,87,208,.10); --shadow: 0 1px 3px rgba(60,64,67,.3), 0 4px 12px rgba(60,64,67,.15);
+  --stage: #e8ecf1; color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font-family: "Google Sans Text", "Google Sans", Roboto, "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; background: var(--stage); color: var(--c-on); font-size: 14px; display: grid; grid-template-columns: 290px minmax(0, 1fr) 380px; height: 100vh; overflow: hidden; }
+body.no-chrome { display: block; height: auto; overflow: visible; background: var(--stage); }
+body.no-chrome #sidebar, body.no-chrome #inspector, body.no-chrome #toolbar, body.no-chrome #toast { display: none !important; }
+body.no-chrome #stage { padding: 16px; overflow: visible; }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+/* ===================== Studio chrome ===================== */
+#sidebar, #inspector { background: #17181a; color: #e3e3e3; overflow: auto; font-size: 13px; }
+:root[data-theme="light"] #sidebar, :root[data-theme="light"] #inspector { background: #fff; color: #1f1f1f; border-color: #dadce0; }
+#sidebar { border-right: 1px solid #2c2d2f; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+#inspector { border-left: 1px solid #2c2d2f; display: flex; flex-direction: column; }
+.brand { font-weight: 600; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.brand small { font-weight: 400; color: var(--c-dim); display: block; font-size: 11px; }
+.ctl-title { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--c-dim); margin: 2px 0 6px; }
+.seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.seg button, .btn { background: #26282b; color: inherit; border: 1px solid #3a3c3f; border-radius: 8px; padding: 5px 9px; font: inherit; font-size: 12px; cursor: pointer; }
+:root[data-theme="light"] .seg button, :root[data-theme="light"] .btn { background: #f1f3f4; border-color: #dadce0; }
+.seg button.on { background: #7fcfff; color: #00344c; border-color: #7fcfff; font-weight: 600; }
+:root[data-theme="light"] .seg button.on { background: #0b57d0; color: #fff; border-color: #0b57d0; }
+.btn.sm { padding: 3px 8px; }
+.grp { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.grp-title { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--c-dim); margin: 6px 0 4px; }
+.srf { display: flex; align-items: center; gap: 8px; text-align: left; background: transparent; border: 0; color: inherit; font: inherit; font-size: 12.5px; padding: 5px 8px; border-radius: 8px; cursor: pointer; }
+.srf:hover { background: rgba(127,127,127,.14); }
+.srf.on { background: rgba(127,207,255,.18); outline: 1px solid rgba(127,207,255,.5); }
+.srf code { margin-left: auto; color: var(--c-dim); font-size: 10.5px; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+.srf .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srf .dot { width: 8px; height: 8px; border-radius: 50%; background: #5f6368; flex: none; }
+.srf .dot.pass { background: #26d07b; } .srf .dot.fail { background: #f28b82; }
+.warnbox { font-size: 11px; color: #fdd663; }
+#toolbar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: #17181a; border-bottom: 1px solid #2c2d2f; color: #e3e3e3; font-size: 12px; flex-wrap: wrap; }
+:root[data-theme="light"] #toolbar { background: #fff; color: #1f1f1f; border-color: #dadce0; }
+#toolbar label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+#vw-custom { width: 64px; background: transparent; color: inherit; border: 1px solid #3a3c3f; border-radius: 6px; padding: 3px 5px; }
+.pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; background: #3a3c3f; color: #e3e3e3; }
+.pill.pass { background: rgba(38,208,123,.18); color: #26d07b; } .pill.fail { background: rgba(242,139,130,.2); color: #f28b82; }
+:root[data-theme="light"] .pill.pass { color: #146c2e; } :root[data-theme="light"] .pill.fail { color: #b3261e; }
+#main-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+body.no-chrome #main-col { display: block; }
+#stage { flex: 1; overflow: auto; padding: 24px; display: flex; justify-content: center; align-items: flex-start; }
+.tabs-ins { display: flex; border-bottom: 1px solid #2c2d2f; }
+.tabs-ins button { flex: 1; background: transparent; border: 0; color: inherit; padding: 9px 4px; font: inherit; font-size: 12px; cursor: pointer; border-bottom: 2px solid transparent; position: relative; }
+.tabs-ins button.on { border-bottom-color: #7fcfff; font-weight: 600; }
+.pane { padding: 10px 12px; overflow: auto; flex: 1; }
+.pane pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 11.5px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+pre.err { background: rgba(242,139,130,.12); border-left: 3px solid #f28b82; padding: 6px 8px; margin: 6px 0 !important; border-radius: 4px; }
+.kv { margin: 4px 0; } .mut { color: var(--c-dim); font-size: 11.5px; }
+.act { border-bottom: 1px solid #2c2d2f; padding: 8px 0; }
+#toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%) translateY(20px); background: #e3e3e3; color: #131314; padding: 8px 14px; border-radius: 8px; opacity: 0; transition: .2s; pointer-events: none; z-index: 50; font-size: 12.5px; }
+#toast.show { opacity: 1; transform: translateX(-50%); }
+#warn-count { background: #f28b82; color: #131314; border-radius: 999px; font-size: 10px; padding: 0 5px; margin-left: 3px; }
 
-    body {
-      font-family: var(--font);
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-    }
+/* ===================== Render frame (GE chat pane) ===================== */
+#render-root { position: relative; background: var(--c-bg); color: var(--c-on); border: 1px solid var(--c-outline); border-radius: 16px; overflow: hidden; min-height: 420px; max-width: 100%; display: flex; flex-direction: row; box-shadow: var(--shadow); transition: width .15s; }
+body.no-chrome #render-root { margin: 0 auto; transition: none; }
+#chat-pane { flex: 1; min-width: 0; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+#render-root.wide.has-drawer .a2-drawer.open { position: static; width: 520px; flex: none; transform: none; border-left: 1px solid var(--c-outline); box-shadow: none; }
+.a2-surface { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 
-    /* ─── Header ─────────────────────────────────────────────── */
-    header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 14px 20px;
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      position: sticky;
-      top: 0;
-      z-index: 100;
-    }
-    .logo {
-      display: flex; align-items: center; gap: 10px;
-      font-weight: 700; font-size: 1rem; letter-spacing: -0.3px;
-    }
-    .logo .badge {
-      font-size: 0.65rem; font-weight: 600; letter-spacing: 0.5px;
-      background: var(--accent-dim); color: var(--accent);
-      padding: 2px 7px; border-radius: 999px; border: 1px solid var(--accent);
-    }
-    .session-bar {
-      display: flex; align-items: center; gap: 10px;
-      font-size: 0.78rem; color: var(--text-muted);
-    }
-    #session-id { font-family: monospace; color: var(--blue); }
-    .btn-sm {
-      padding: 5px 12px; border-radius: 6px; border: 1px solid var(--border);
-      background: var(--surface2); color: var(--text); font-size: 0.78rem;
-      cursor: pointer; transition: border-color .2s, background .2s;
-    }
-    .btn-sm:hover { border-color: var(--accent); background: var(--accent-dim); }
-
-    /* ─── Layout ─────────────────────────────────────────────── */
-    .layout {
-      display: flex;
-      flex: 1;
-      height: calc(100vh - 53px);
-    }
-
-    /* ─── Chat Panel ──────────────────────────────────────────── */
-    .chat-panel {
-      display: flex;
-      flex-direction: column;
-      flex: 1;
-      min-width: 0;
-      border-right: 1px solid var(--border);
-    }
-    #chat {
-      flex: 1;
-      overflow-y: auto;
-      padding: 20px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-      scroll-behavior: smooth;
-    }
-    .msg { display: flex; flex-direction: column; gap: 4px; max-width: 90%; }
-    .msg.user { align-self: flex-end; align-items: flex-end; }
-    .msg.agent { align-self: flex-start; }
-    .msg.system { align-self: center; }
-    .bubble {
-      padding: 10px 14px; border-radius: 12px;
-      font-size: 0.88rem; line-height: 1.55;
-      white-space: pre-wrap; word-break: break-word;
-    }
-    .msg.user .bubble { background: var(--accent); color: #000; border-radius: 12px 12px 2px 12px; }
-    .msg.agent .bubble { background: var(--surface2); border: 1px solid var(--border); border-radius: 2px 12px 12px 12px; }
-    .msg.system .bubble { background: transparent; color: var(--text-muted); font-size: 0.78rem; font-style: italic; }
-    .msg-label { font-size: 0.7rem; color: var(--text-muted); padding: 0 4px; }
-
-    /* Typing indicator */
-    .typing { display: flex; gap: 5px; padding: 12px 14px; }
-    .typing span {
-      width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted);
-      animation: bounce 1.2s infinite ease-in-out;
-    }
-    .typing span:nth-child(2) { animation-delay: .2s; }
-    .typing span:nth-child(3) { animation-delay: .4s; }
-    @keyframes bounce {
-      0%,80%,100% { transform: scale(0.8); opacity: .5; }
-      40% { transform: scale(1.1); opacity: 1; }
-    }
-
-    /* Input */
-    .input-row {
-      display: flex; gap: 8px; padding: 14px;
-      border-top: 1px solid var(--border); background: var(--surface);
-    }
-    #input {
-      flex: 1; padding: 10px 14px; border-radius: 8px;
-      border: 1px solid var(--border); background: var(--surface2);
-      color: var(--text); font-size: 0.9rem; font-family: var(--font);
-      outline: none; transition: border-color .2s;
-    }
-    #input:focus { border-color: var(--accent); }
-    #send-btn {
-      padding: 10px 20px; border-radius: 8px; border: none;
-      background: var(--accent); color: #000; font-weight: 600;
-      font-size: 0.88rem; cursor: pointer; transition: opacity .2s;
-    }
-    #send-btn:hover { opacity: .85; }
-    #send-btn:disabled { opacity: .4; cursor: not-allowed; }
-
-    /* ─── UI Render Panel ─────────────────────────────────────── */
-    .render-panel {
-      width: 460px;
-      min-width: 360px;
-      overflow-y: auto;
-      padding: 20px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-    .render-panel-header {
-      font-size: 0.72rem; font-weight: 600; letter-spacing: 0.8px;
-      text-transform: uppercase; color: var(--text-muted);
-      padding-bottom: 8px; border-bottom: 1px solid var(--border);
-    }
-    .render-empty {
-      display: flex; flex-direction: column;
-      align-items: center; justify-content: center;
-      gap: 12px; height: 200px; color: var(--text-muted);
-      text-align: center; font-size: 0.85rem;
-    }
-    .render-empty .material-icons-round { font-size: 3rem; opacity: .3; }
-
-    /* Debug / raw JSON toggle */
-    .raw-toggle {
-      font-size: 0.72rem; cursor: pointer; color: var(--text-muted);
-      display: flex; align-items: center; gap: 4px;
-      user-select: none; margin-top: 8px;
-    }
-    .raw-toggle:hover { color: var(--blue); }
-    #raw-json { display: none; }
-    #raw-json.visible { display: block; }
-    pre#raw-json {
-      background: var(--surface2); border: 1px solid var(--border);
-      border-radius: 6px; padding: 10px; font-size: 0.72rem;
-      overflow-x: auto; white-space: pre-wrap; word-break: break-all;
-      max-height: 300px; overflow-y: auto;
-    }
-
-    /* ═══════════════════════════════════════════════════════════
-       A2UI Component Renderers
-    ═══════════════════════════════════════════════════════════ */
-
-    /* Card */
-    .a2ui-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 16px;
-      box-shadow: 0 2px 8px rgba(0,0,0,.3);
-    }
-
-    /* Column */
-    .a2ui-column {
-      display: flex; flex-direction: column; gap: 10px;
-    }
-
-    /* Row */
-    .a2ui-row {
-      display: flex; flex-direction: row; gap: 10px;
-      align-items: center; flex-wrap: wrap;
-    }
-    .a2ui-row.spaceAround { justify-content: space-around; }
-    .a2ui-row.spaceBetween { justify-content: space-between; }
-    .a2ui-row.spaceEvenly { justify-content: space-evenly; }
-    .a2ui-row.center { justify-content: center; }
-    .a2ui-row.end { justify-content: flex-end; }
-
-    /* Text */
-    .a2ui-text { color: var(--text); line-height: 1.5; }
-    .a2ui-text.h1 { font-size: 1.4rem; font-weight: 700; }
-    .a2ui-text.h2 { font-size: 1.15rem; font-weight: 600; }
-    .a2ui-text.h3 { font-size: 1rem; font-weight: 600; }
-    .a2ui-text.h4 { font-size: 0.9rem; font-weight: 600; }
-    .a2ui-text.h5 { font-size: 0.82rem; font-weight: 600; color: var(--text-muted); }
-    .a2ui-text.caption { font-size: 0.75rem; color: var(--text-muted); }
-    .a2ui-text.body { font-size: 0.88rem; }
-
-    /* Button */
-    .a2ui-btn {
-      padding: 9px 16px; border-radius: 8px; border: 1px solid var(--accent);
-      background: var(--accent-dim); color: var(--accent);
-      font-size: 0.85rem; font-weight: 600; font-family: var(--font);
-      cursor: pointer; transition: background .2s, transform .1s;
-      display: inline-flex; align-items: center; gap: 6px;
-    }
-    .a2ui-btn:hover { background: var(--accent); color: #000; transform: translateY(-1px); }
-    .a2ui-btn.primary {
-      background: var(--accent); color: #000;
-    }
-    .a2ui-btn.primary:hover { opacity: .85; }
-
-    /* Divider */
-    .a2ui-divider {
-      border: none; border-top: 1px solid var(--border);
-      margin: 4px 0; width: 100%;
-    }
-    .a2ui-divider.vertical {
-      border: none; border-left: 1px solid var(--border);
-      height: 100%; margin: 0 4px; align-self: stretch;
-    }
-
-    /* TextField */
-    .a2ui-field { display: flex; flex-direction: column; gap: 5px; width: 100%; }
-    .a2ui-field label { font-size: 0.75rem; color: var(--text-muted); font-weight: 500; }
-    .a2ui-field input, .a2ui-field textarea, .a2ui-field select {
-      padding: 9px 12px; border-radius: 7px;
-      border: 1px solid var(--border); background: var(--surface2);
-      color: var(--text); font-size: 0.88rem; font-family: var(--font);
-      outline: none; transition: border-color .2s; width: 100%;
-    }
-    .a2ui-field input:focus, .a2ui-field textarea:focus, .a2ui-field select:focus {
-      border-color: var(--accent);
-    }
-
-    /* MultipleChoice */
-    .a2ui-mc { display: flex; flex-direction: column; gap: 5px; width: 100%; }
-    .a2ui-mc label { font-size: 0.75rem; color: var(--text-muted); font-weight: 500; }
-
-    /* CheckBox */
-    .a2ui-checkbox {
-      display: flex; align-items: center; gap: 8px;
-      cursor: pointer; font-size: 0.88rem;
-    }
-    .a2ui-checkbox input { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
-
-    /* Slider */
-    .a2ui-slider { display: flex; flex-direction: column; gap: 6px; width: 100%; }
-    .a2ui-slider label { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-muted); }
-    .a2ui-slider label span { color: var(--accent); font-weight: 600; }
-    .a2ui-slider input[type=range] { width: 100%; accent-color: var(--accent); }
-
-    /* Image */
-    .a2ui-image { max-width: 100%; border-radius: 8px; display: block; }
-    .a2ui-image.icon { width: 24px; height: 24px; object-fit: contain; }
-    .a2ui-image.avatar { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; }
-    .a2ui-image.smallFeature { max-width: 80px; }
-    .a2ui-image.mediumFeature { max-width: 200px; }
-
-    /* Icon */
-    .a2ui-icon { font-size: 1.5rem; vertical-align: middle; color: var(--accent); }
-
-    /* Iframe */
-    .a2ui-iframe {
-      width: 100%; border: 1px solid var(--border);
-      border-radius: 8px; display: block;
-    }
-
-    /* Tabs */
-    .a2ui-tabs { display: flex; flex-direction: column; gap: 0; }
-    .a2ui-tab-bar { display: flex; border-bottom: 2px solid var(--border); }
-    .a2ui-tab-btn {
-      padding: 8px 16px; background: none; border: none;
-      color: var(--text-muted); font-size: 0.85rem; cursor: pointer;
-      border-bottom: 2px solid transparent; margin-bottom: -2px;
-      transition: color .2s, border-color .2s; font-family: var(--font);
-    }
-    .a2ui-tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
-    .a2ui-tab-content { padding-top: 12px; }
-
-    /* Unknown fallback */
-    .a2ui-unknown {
-      border: 1px dashed #f59e0b44; padding: 8px 12px; border-radius: 6px;
-      background: #f59e0b0a; font-size: 0.78rem; color: var(--text-muted);
-    }
-
-    /* Validation error banner */
-    .validation-error {
-      background: rgba(248,81,73,.1); border: 1px solid var(--red);
-      border-radius: 8px; padding: 10px 14px; font-size: 0.82rem;
-      color: var(--red); display: flex; align-items: flex-start; gap: 8px;
-    }
-  </style>
+/* ===================== A2UI Material renderer styles ===================== */
+.a2-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 16px; background: var(--c-surface); color: var(--c-on); text-decoration: none; min-width: 0; }
+.a2-card.outlined { border: 1px solid var(--c-outline); }
+.a2-card.raised { box-shadow: var(--shadow); border: 1px solid transparent; background: var(--c-surface2); }
+.a2-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.a2-row { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+.a2-col > *, .a2-row > * { min-width: 0; }
+.a2-divider { height: 1px; background: var(--c-outline); width: 100%; flex: none; margin: 2px 0; }
+.a2-divider.vertical { width: 1px; height: auto; align-self: stretch; }
+.a2-text { margin: 0; color: var(--c-on); line-height: 1.4; overflow-wrap: anywhere; }
+.t-h1 { font-size: 28px; font-weight: 400; } .t-h2 { font-size: 22px; font-weight: 500; line-height: 1.25; } .t-h3 { font-size: 18px; font-weight: 500; }
+.t-h4 { font-size: 16px; font-weight: 500; } .t-h5 { font-size: 14px; font-weight: 600; }
+.t-subtitle1 { font-size: 16px; font-weight: 500; } .t-subtitle2 { font-size: 14px; font-weight: 500; color: var(--c-muted); }
+.t-body, .t-body1 { font-size: 14px; } .t-body2 { font-size: 13px; color: var(--c-muted); } .t-caption { font-size: 12px; color: var(--c-muted); }
+.a2-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; color: var(--c-muted); line-height: 0; }
+.a2-icon svg { display: block; }
+.a2-badge { position: relative; display: inline-flex; }
+.a2-badge-host { display: inline-flex; }
+.a2-badge-bubble { position: absolute; top: -6px; right: -8px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; color: #131314; line-height: 1; }
+.a2-badge.size-large .a2-badge-bubble { min-width: 22px; height: 22px; font-size: 12px; top: -8px; right: -10px; }
+.a2-badge.size-small .a2-badge-bubble { min-width: 14px; height: 14px; font-size: 9px; top: -5px; right: -6px; }
+:root[data-theme="light"] .a2-badge-bubble { color: #fff; }
+/* progress */
+.a2-pbar { position: relative; height: 6px; border-radius: 3px; background: var(--c-surface3); overflow: hidden; width: 100%; flex: none; }
+.a2-pbar-fill { height: 100%; background: var(--pc); border-radius: 3px; }
+.a2-pbar-buf { position: absolute; inset: 0 auto 0 0; background: var(--pc); opacity: .3; }
+.a2-pbar.mode-buffer .a2-pbar-fill { position: absolute; left: 0; top: 0; }
+.a2-pbar.mode-indeterminate .a2-pbar-fill, .a2-pbar.mode-query .a2-pbar-fill { width: 40%; animation: a2slide 1.4s infinite ease-in-out; }
+@keyframes a2slide { 0% { margin-left: -40%; } 100% { margin-left: 100%; } }
+.a2-spinner { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.a2-spinner svg { position: absolute; inset: 0; } .a2-spinner .trk { stroke: var(--c-surface3); } .a2-spinner .val { stroke: currentColor; }
+.a2-spinner.mode-indeterminate svg { animation: a2spin 1.1s linear infinite; }
+@keyframes a2spin { to { transform: rotate(360deg); } }
+.a2-spinner .pct { position: relative; font-size: 12px; font-weight: 600; color: var(--c-on); }
+/* buttons */
+.a2-btn { --bc: var(--c-primary); display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 20px; border-radius: 20px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; border: 1px solid transparent; background: transparent; color: var(--bc); letter-spacing: .01em; }
+.a2-btn.ap-filled { background: var(--bc); color: var(--c-on-primary); }
+:root[data-theme="dark"] .a2-btn.ap-filled { color: #0a1d29; }
+.a2-btn.ap-outlined { border-color: var(--c-outline); }
+.a2-btn.ap-elevated { background: var(--c-surface2); box-shadow: var(--shadow); }
+.a2-btn.ap-tonal { background: color-mix(in srgb, var(--bc) 20%, transparent); color: var(--c-on); }
+.a2-btn.ap-tonal .a2-icon, .a2-btn.ap-outlined .a2-icon, .a2-btn.ap-text .a2-icon, .a2-btn.ap-elevated .a2-icon { color: var(--bc); }
+.a2-btn.ap-filled .a2-icon { color: inherit; }
+.a2-btn:hover:not(:disabled) { filter: brightness(1.1); } .a2-btn:disabled { opacity: .38; cursor: default; }
+.a2-btn:has(.lead) { padding-left: 16px; } .a2-btn.icon-only { padding: 0 12px; }
+.a2-iconbtn { width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent; color: var(--c-muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.a2-iconbtn:hover { background: var(--c-surface3); }
+.a2-menu { position: relative; display: inline-block; }
+.a2-menu-pop { position: absolute; top: 44px; left: 0; z-index: 20; min-width: 180px; background: var(--c-surface2); border: 1px solid var(--c-outline); border-radius: 12px; box-shadow: var(--shadow); padding: 6px 0; display: flex; flex-direction: column; }
+.a2-menu-item { background: transparent; border: 0; color: var(--c-on); text-align: left; padding: 10px 16px; font: inherit; cursor: pointer; }
+.a2-menu-item:hover { background: var(--c-surface3); }
+/* grid + table */
+.a2-grid { display: grid; width: 100%; } .a2-tile { min-width: 0; display: flex; } .a2-tile > * { flex: 1; }
+.a2-table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--c-outline); border-radius: 12px; }
+.a2-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.a2-table caption { text-align: left; padding: 8px 12px; color: var(--c-muted); font-size: 12px; caption-side: top; }
+.a2-table th { text-align: left; font-weight: 500; color: var(--c-muted); padding: 10px 12px; border-bottom: 1px solid var(--c-outline); background: var(--c-surface2); white-space: nowrap; }
+.a2-table td { padding: 10px 12px; border-bottom: 1px solid var(--c-outline); } .a2-table tbody tr:last-child td { border-bottom: 0; }
+.a2-table td.empty { color: var(--c-dim); text-align: center; }
+/* inputs */
+.a2-field { position: relative; display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.a2-field-label { font-size: 12px; color: var(--c-muted); }
+.a2-select, .a2-input { appearance: none; width: 100%; height: 48px; background: var(--c-surface2); color: var(--c-on); border: 1px solid var(--c-outline); border-radius: 12px; padding: 0 40px 0 14px; font: inherit; font-size: 14px; }
+.a2-input { padding-right: 14px; }
+.a2-field .caret { position: absolute; right: 12px; bottom: 13px; pointer-events: none; }
+.a2-slider { display: flex; align-items: center; gap: 12px; width: 100%; }
+.a2-slider input { flex: 1; appearance: none; height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--sc) var(--fill), var(--c-surface3) var(--fill)); outline: none; }
+.a2-slider input::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--sc); border: 0; cursor: pointer; box-shadow: 0 0 0 4px color-mix(in srgb, var(--sc) 20%, transparent); }
+.a2-slider input::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--sc); border: 0; }
+.a2-slider-val { min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; color: var(--c-muted); }
+.a2-toggle { display: inline-flex; align-items: center; gap: 12px; cursor: pointer; }
+.a2-toggle.before { flex-direction: row-reverse; justify-content: flex-end; }
+.a2-toggle input { position: absolute; opacity: 0; pointer-events: none; }
+.a2-toggle .track { --tc: var(--c-primary); width: 52px; height: 32px; border-radius: 16px; border: 2px solid var(--c-dim); background: var(--c-surface3); position: relative; flex: none; transition: .15s; }
+.a2-toggle .thumb { position: absolute; top: 6px; left: 6px; width: 16px; height: 16px; border-radius: 50%; background: var(--c-dim); transition: .15s; }
+.a2-toggle input:checked + .track { background: var(--tc); border-color: var(--tc); }
+.a2-toggle input:checked + .track .thumb { left: 24px; top: 4px; width: 24px; height: 24px; background: #fff; }
+:root[data-theme="dark"] .a2-toggle input:checked + .track .thumb { background: #0a1d29; }
+.a2-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.a2-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--c-outline); background: transparent; color: var(--c-on); font: inherit; font-size: 13px; cursor: pointer; }
+.a2-chip.selected { background: var(--c-primary-soft); border-color: transparent; color: var(--c-on); } .a2-chip.selected .a2-icon { color: var(--c-primary); }
+/* tabs / panel / stepper */
+.a2-tabs { display: flex; flex-direction: column; width: 100%; }
+.a2-tabbar { display: flex; border-bottom: 1px solid var(--c-outline); overflow-x: auto; }
+.a2-tab { background: transparent; border: 0; border-bottom: 3px solid transparent; color: var(--c-muted); padding: 12px 16px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.a2-tab.active { color: var(--c-primary); border-bottom-color: var(--c-primary); }
+.a2-tabbody { padding-top: 12px; }
+.a2-panel { border: 1px solid var(--c-outline); border-radius: 12px; overflow: hidden; background: var(--c-surface); width: 100%; }
+.a2-panel-head { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: transparent; border: 0; color: var(--c-on); font: inherit; text-align: left; cursor: pointer; }
+.a2-panel-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; } .a2-panel-title { font-weight: 500; } .a2-panel-desc { font-size: 12px; color: var(--c-muted); }
+.a2-panel-body { padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
+.a2-stepper { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; width: 100%; }
+.a2-step { display: flex; gap: 12px; position: relative; padding-bottom: 14px; }
+.a2-step:not(:last-child)::before { content: ""; position: absolute; left: 11px; top: 26px; bottom: 2px; width: 2px; background: var(--c-outline); }
+.a2-step .dot { width: 24px; height: 24px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; background: var(--c-surface3); color: var(--c-dim); }
+.a2-step .dot .a2-icon { color: inherit; }
+.a2-step.st-completed .dot { background: var(--c-ok); color: #0a1d29; } .a2-step.st-in_progress .dot { background: var(--c-primary); color: #0a1d29; }
+.a2-step.st-in_progress .st-title { color: var(--c-primary); } .a2-step.st-error .dot { background: var(--c-warn); color: #131314; } .a2-step.st-error .st-title { color: var(--c-warn); }
+.a2-step .st-title { font-weight: 500; line-height: 24px; } .a2-step .st-help { font-size: 12px; color: var(--c-muted); } .a2-step.st-pending .st-title, .a2-step.st-cancelled .st-title { color: var(--c-muted); }
+/* chart / iframe / canvas */
+.a2-chart { width: 100%; position: relative; min-width: 0; } .a2-chart svg { display: block; max-width: 100%; }
+.vg-grid { stroke: var(--c-outline); stroke-width: 1; opacity: .55; } .vg-axis { stroke: var(--c-dim); stroke-width: 1; }
+.vg-tick { fill: var(--c-muted); font-size: 10.5px; } .vg-title { fill: var(--c-muted); font-size: 11px; font-weight: 500; }
+.vg-label { fill: var(--c-on); font-weight: 600; } .vg-rule-label { font-size: 10px; } .vg-bar { transition: opacity .15s; } .vg-bar:hover { opacity: .85; }
+.a2-iframe { width: 100%; border: 1px solid var(--c-outline); border-radius: 12px; background: #fff; display: block; }
+.a2-iframe-url { display: flex; align-items: center; gap: 8px; justify-content: center; border: 1px dashed var(--c-outline); border-radius: 12px; color: var(--c-muted); font-size: 12px; }
+.a2-drawer { position: absolute; top: 0; right: 0; bottom: 0; width: min(520px, 100%); background: var(--c-surface); border-left: 1px solid var(--c-outline); box-shadow: -8px 0 24px rgba(0,0,0,.35); display: none; flex-direction: column; z-index: 10; }
+.a2-drawer.open { display: flex; }
+.a2-drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 20px; border-bottom: 1px solid var(--c-outline); }
+.a2-drawer-title { font-size: 16px; font-weight: 500; } .a2-drawer-body { padding: 16px 20px 24px; overflow: auto; display: flex; flex-direction: column; gap: 12px; flex: 1; }
+.a2-image { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; border-radius: 12px; background: var(--c-surface3); color: var(--c-muted); font-size: 12px; }
+.a2-check { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; } .a2-check input { width: 18px; height: 18px; accent-color: var(--c-primary); }
+.canvas-opener .a2-btn { align-self: flex-start; }
+.a2-error, .a2-missing, .a2-unsupported { border: 1px dashed var(--c-warn); color: var(--c-warn); padding: 10px; border-radius: 8px; font-size: 12px; }
+.a2-error pre { white-space: pre-wrap; font-size: 11px; }
+</style>
 </head>
-<body>
-
-<header>
-  <div class="logo">
-    ☕ A2UI Local Tester
-    <span class="badge">v0.8</span>
-  </div>
-  <div class="session-bar">
-    Session: <span id="session-id">—</span>
-    <button class="btn-sm" id="new-session-btn">New Session</button>
-  </div>
-</header>
-
-<div class="layout">
-
-  <!-- Chat -->
-  <div class="chat-panel">
-    <div id="chat"></div>
-    <div class="input-row">
-      <input id="input" type="text"
-        placeholder="Ask the agent anything… (Enter to send)"
-        autocomplete="off">
-      <button id="send-btn">Send</button>
+<body data-ready="0">
+<aside id="sidebar">
+  <div class="brand">☕ <div>A2UI v0.9 Studio<small>Cymbal · zero-deploy · hot reload</small></div></div>
+  <div>
+    <div class="ctl-title">Database state</div>
+    <div class="seg">
+      <button data-state-btn="healthy">healthy</button><button data-state-btn="single_stockout">single_stockout</button>
+      <button data-state-btn="multi_crisis">multi_crisis</button><button data-state-btn="temp_anomaly">temp_anomaly</button>
     </div>
   </div>
+  <div id="surface-list"></div>
+</aside>
 
-  <!-- A2UI Render Panel -->
-  <div class="render-panel">
-    <div class="render-panel-header">🎨 Rendered UI Surface</div>
-    <div id="render-root">
-      <div class="render-empty">
-        <span class="material-icons-round">widgets</span>
-        Send a message to render the A2UI card here.
-      </div>
-    </div>
-    <div class="raw-toggle" onclick="toggleRaw()">
-      <span class="material-icons-round" style="font-size:1rem">code</span>
-      Toggle raw A2UI JSON
-    </div>
-    <pre id="raw-json">No A2UI data yet.</pre>
+<div id="main-col">
+  <div id="toolbar">
+    <span class="ctl-title" style="margin:0">Viewport</span>
+    <span class="seg">
+      <button data-vw-btn="390">390</button><button data-vw-btn="560">560</button><button data-vw-btn="760">760</button><button data-vw-btn="1280">1280</button>
+    </span>
+    <input id="vw-custom" type="number" min="280" max="2000" placeholder="px" title="custom width">
+    <span class="seg"><button data-theme-btn="dark">Dark</button><button data-theme-btn="light">Light</button></span>
+    <span class="seg" title="Vega engine"><button data-vega-btn="offline">Vega: offline SVG</button><button data-vega-btn="cdn">Vega: CDN</button></span>
+    <button class="btn" id="btn-reload" title="Re-import app/*.py and re-render">⟳ Reload</button>
+    <label><input type="checkbox" id="live"> live (2s)</label>
+    <span id="val-pill" class="pill" style="margin-left:auto">…</span>
   </div>
-
+  <main id="stage">
+    <div id="render-root" data-vw="560"><div id="chat-pane"></div></div>
+  </main>
 </div>
 
-<script>
-'use strict';
-
-// ──────────────────────────────────────────────────────────────
-// State
-// ──────────────────────────────────────────────────────────────
-let sessionId = mkId();
-let dataModel = {};
-let components = {};  // id → component dict (flat map for fast lookup)
-let busy = false;
-
-document.getElementById('session-id').textContent = sessionId.slice(0, 12);
-document.getElementById('new-session-btn').addEventListener('click', newSession);
-document.getElementById('input').addEventListener('keydown', e => {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
-});
-document.getElementById('send-btn').addEventListener('click', sendMessage);
-
-function mkId() {
-  return 'ses_' + Math.random().toString(36).slice(2, 11);
-}
-
-function newSession() {
-  sessionId = mkId();
-  dataModel = {};
-  components = {};
-  document.getElementById('session-id').textContent = sessionId.slice(0, 12);
-  document.getElementById('chat').innerHTML = '';
-  document.getElementById('render-root').innerHTML =
-    '<div class="render-empty"><span class="material-icons-round">widgets</span>New session started.</div>';
-  document.getElementById('raw-json').textContent = 'No A2UI data yet.';
-  addChat('system', 'New session started.');
-}
-
-function toggleRaw() {
-  document.getElementById('raw-json').classList.toggle('visible');
-}
-
-// ──────────────────────────────────────────────────────────────
-// Chat UI helpers
-// ──────────────────────────────────────────────────────────────
-function addChat(role, text) {
-  const chat = document.getElementById('chat');
-  const wrap = document.createElement('div');
-  wrap.className = `msg ${role}`;
-
-  const label = document.createElement('div');
-  label.className = 'msg-label';
-  label.textContent = role === 'user' ? 'You' : role === 'agent' ? 'Agent' : '';
-
-  const bubble = document.createElement('div');
-  bubble.className = 'bubble';
-  bubble.textContent = text;
-
-  if (label.textContent) wrap.appendChild(label);
-  wrap.appendChild(bubble);
-  chat.appendChild(wrap);
-  chat.scrollTop = chat.scrollHeight;
-  return wrap;
-}
-
-function addTyping() {
-  const chat = document.getElementById('chat');
-  const wrap = document.createElement('div');
-  wrap.className = 'msg agent';
-  const bubble = document.createElement('div');
-  bubble.className = 'bubble typing';
-  bubble.innerHTML = '<span></span><span></span><span></span>';
-  wrap.appendChild(bubble);
-  chat.appendChild(wrap);
-  chat.scrollTop = chat.scrollHeight;
-  return wrap;
-}
-
-// ──────────────────────────────────────────────────────────────
-// Send message
-// ──────────────────────────────────────────────────────────────
-async function sendMessage() {
-  const inp = document.getElementById('input');
-  const text = inp.value.trim();
-  if (!text || busy) return;
-  inp.value = '';
-  addChat('user', text);
-  await sendPayload({ message: { text } });
-}
-
-async function sendUserAction(userAction, msgText) {
-  addChat('user', msgText || 'Action triggered');
-  const payload = {
-    message: {
-      text: msgText || 'Action triggered',
-      parts: [{
-        data: { userAction },
-        metadata: { mimeType: 'application/json+a2ui' }
-      }]
-    }
-  };
-  await sendPayload(payload);
-}
-
-async function sendPayload(params) {
-  if (busy) return;
-  busy = true;
-  document.getElementById('send-btn').disabled = true;
-  const typing = addTyping();
-
-  try {
-    const res = await fetch('/jsonrpc', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        method: 'message/send',
-        params: { ...params, session_id: sessionId },
-        id: Date.now()
-      })
-    });
-    const data = await res.json();
-    typing.remove();
-    handleResponse(data);
-  } catch (err) {
-    typing.remove();
-    addChat('system', `Connection error: ${err.message}`);
-  } finally {
-    busy = false;
-    document.getElementById('send-btn').disabled = false;
-  }
-}
-
-// ──────────────────────────────────────────────────────────────
-// Response handler
-// ──────────────────────────────────────────────────────────────
-function handleResponse(data) {
-  if (data.error) {
-    addChat('system', `Error ${data.error.code}: ${data.error.message}`);
-    return;
-  }
-
-  const parts = data.result?.message?.parts || [];
-  let hasA2UI = false;
-
-  // Collect all A2UI messages across parts for logging
-  const allA2UI = [];
-
-  for (const part of parts) {
-    if (part.text) {
-      addChat('agent', part.text);
-    }
-
-    const mime = part.metadata?.mimeType || '';
-    if (part.data && (mime === 'application/json+a2ui' || mime === 'application/a2ui+json')) {
-      processA2UIMessage(part.data);
-      allA2UI.push(part.data);
-      hasA2UI = true;
-    }
-  }
-
-  if (allA2UI.length) {
-    document.getElementById('raw-json').textContent = JSON.stringify(allA2UI, null, 2);
-  }
-
-  if (!hasA2UI && parts.length === 0) {
-    addChat('agent', '(No response)');
-  }
-}
-
-// ──────────────────────────────────────────────────────────────
-// A2UI message dispatcher
-// ──────────────────────────────────────────────────────────────
-function processA2UIMessage(msg) {
-  if (msg.beginRendering || msg.createSurface) {
-    // Reset component map for fresh render
-    components = {};
-  }
-  if (msg.dataModelUpdate) {
-    handleDataModelUpdate(msg.dataModelUpdate);
-  }
-  if (msg.surfaceUpdate) {
-    handleSurfaceUpdate(msg.surfaceUpdate);
-  }
-  if (msg.updateComponents) {
-    handleSurfaceUpdate(msg.updateComponents);
-  }
-  if (msg.deleteSurface) {
-    document.getElementById('render-root').innerHTML =
-      '<div class="render-empty"><span class="material-icons-round">widgets</span>Surface cleared.</div>';
-    components = {};
-  }
-}
-
-function handleDataModelUpdate(update) {
-  for (const item of update.contents || []) {
-    const val = item.valueString ?? item.valueNumber ?? item.valueBoolean ?? item.valueMap ?? null;
-    dataModel[item.key] = val;
-    // Also store with/without leading slash for resilience
-    const altKey = item.key.startsWith('/') ? item.key.slice(1) : '/' + item.key;
-    dataModel[altKey] = val;
-  }
-}
-
-function handleSurfaceUpdate(update) {
-  // Build flat component map (supports both v0.8 nested and v0.9 flat components)
-  for (const entry of update.components || []) {
-    if (typeof entry.component === 'string') {
-      const { id, component, ...rest } = entry;
-      components[id] = { [component]: rest };
-    } else {
-      components[entry.id] = entry.component;
-    }
-  }
-
-  // Find root: first component in list, or look for Card at top
-  const compsArr = update.components || [];
-  if (!compsArr.length) return;
-
-  // Root is typically the first entry
-  const rootId = compsArr[0].id;
-  const rendered = renderComponent(rootId);
-
-  const root = document.getElementById('render-root');
-  root.innerHTML = '';
-  if (rendered) root.appendChild(rendered);
-}
-
-// ──────────────────────────────────────────────────────────────
-// A2UI Component Renderers
-// ──────────────────────────────────────────────────────────────
-function resolveValue(valObj) {
-  if (valObj === null || valObj === undefined) return '';
-  if (typeof valObj === 'string' || typeof valObj === 'number' || typeof valObj === 'boolean') {
-    return String(valObj);
-  }
-  if (valObj.literalString !== undefined) return valObj.literalString;
-  if (valObj.literalNumber !== undefined) return String(valObj.literalNumber);
-  if (valObj.literalBoolean !== undefined) return valObj.literalBoolean;
-  if (valObj.path !== undefined) {
-    const v = dataModel[valObj.path] ?? dataModel[valObj.path.replace(/^\//, '')];
-    return v !== undefined ? String(v) : '';
-  }
-  return '';
-}
-
-function renderComponent(id) {
-  const comp = components[id];
-  if (!comp) {
-    const el = document.createElement('div');
-    el.className = 'a2ui-unknown';
-    el.textContent = `[Missing component: ${id}]`;
-    return el;
-  }
-
-  const type = Object.keys(comp)[0];
-  const props = comp[type] || {};
-
-  switch (type) {
-
-    case 'Card': {
-      const el = document.createElement('div');
-      el.className = 'a2ui-card';
-      if (props.child) el.appendChild(renderComponent(props.child));
-      return el;
-    }
-
-    case 'MaterialCard': {
-      const el = document.createElement('div');
-      el.className = 'a2ui-card';
-      el.style.display = 'flex';
-      el.style.flexDirection = 'column';
-      el.style.gap = '10px';
-      renderChildren(props.children, el);
-      return el;
-    }
-
-    case 'Column':
-    case 'MaterialColumn': {
-      const el = document.createElement('div');
-      el.className = 'a2ui-column';
-      const align = props.align || props.alignment;
-      if (align) el.style.alignItems =
-        align === 'start' ? 'flex-start' :
-        align === 'end' ? 'flex-end' : align;
-      renderChildren(props.children, el);
-      return el;
-    }
-
-    case 'Row':
-    case 'MaterialRow': {
-      const el = document.createElement('div');
-      const justify = props.justify || props.distribution || '';
-      el.className = `a2ui-row ${justify}`;
-      if (justify === 'spaceBetween') el.style.justifyContent = 'space-between';
-      el.style.gap = '8px';
-      const align = props.align || props.alignment;
-      if (align) el.style.alignItems =
-        align === 'start' ? 'flex-start' :
-        align === 'end' ? 'flex-end' : align;
-      renderChildren(props.children, el);
-      return el;
-    }
-
-    case 'List': {
-      const el = document.createElement('div');
-      el.className = 'a2ui-column';
-      if (props.direction === 'horizontal') {
-        el.className = 'a2ui-row';
-        el.style.flexWrap = 'wrap';
-      }
-      renderChildren(props.children, el);
-      return el;
-    }
-
-    case 'Text':
-    case 'MaterialText': {
-      const el = document.createElement('div');
-      const hint = props.usageHint || props.variant || 'body';
-      el.className = `a2ui-text ${hint}`;
-      el.textContent = resolveValue(props.text);
-      return el;
-    }
-
-    case 'Icon':
-    case 'MaterialIcon': {
-      const el = document.createElement('span');
-      el.className = 'material-icons-round a2ui-icon';
-      if (props.color === 'warn') el.style.color = '#ef4444';
-      else if (props.color === 'primary') el.style.color = '#10b981';
-      el.textContent = resolveValue(props.icon || props.name);
-      return el;
-    }
-
-    case 'MaterialBadge': {
-      const wrap = document.createElement('div');
-      wrap.style.display = 'inline-flex';
-      wrap.style.alignItems = 'center';
-      wrap.style.gap = '4px';
-      renderChildren(props.children, wrap);
-      if (props.text) {
-        const b = document.createElement('span');
-        b.textContent = resolveValue(props.text);
-        b.style.cssText = 'padding:2px 7px;border-radius:999px;font-size:11px;font-weight:700;background:#ef4444;color:#fff;';
-        wrap.appendChild(b);
-      }
-      return wrap;
-    }
-
-    case 'MaterialProgressBar': {
-      const val = Math.max(0, Math.min(100, Number(resolveValue(props.value)) || 0));
-      const track = document.createElement('div');
-      track.style.cssText = 'width:100%;height:8px;border-radius:999px;background:rgba(148,163,184,0.22);overflow:hidden;';
-      const fill = document.createElement('div');
-      const color = props.color === 'warn' ? '#ef4444' : props.color === 'accent' ? '#f59e0b' : '#22c55e';
-      fill.style.cssText = `height:100%;width:${Math.max(4, val)}%;background:${color};border-radius:999px;`;
-      track.appendChild(fill);
-      return track;
-    }
-
-    case 'Image': {
-      const el = document.createElement('img');
-      el.className = `a2ui-image ${props.usageHint || ''}`;
-      el.src = resolveValue(props.url);
-      el.alt = resolveValue(props.altText) || '';
-      if (props.fit) el.style.objectFit = props.fit;
-      return el;
-    }
-
-    case 'Divider':
-    case 'MaterialDivider': {
-      const el = document.createElement('hr');
-      el.className = `a2ui-divider ${props.axis === 'vertical' ? 'vertical' : ''}`;
-      return el;
-    }
-
-    case 'Button':
-    case 'MaterialButton': {
-      const btn = document.createElement('button');
-      const isPrimary = props.primary || props.appearance === 'filled' || props.variant === 'primary';
-      btn.className = `a2ui-btn ${isPrimary ? 'primary' : ''}`;
-      if (props.leadingIcon) {
-        const ic = document.createElement('span');
-        ic.className = 'material-icons-round';
-        ic.style.fontSize = '16px';
-        ic.style.marginRight = '6px';
-        ic.textContent = props.leadingIcon;
-        btn.appendChild(ic);
-      }
-      if (props.label) {
-        btn.appendChild(document.createTextNode(resolveValue(props.label)));
-      } else if (props.child) {
-        const childComp = components[props.child];
-        if (childComp?.Text) {
-          btn.textContent = resolveValue(childComp.Text.text);
-        } else if (childComp) {
-          btn.appendChild(renderComponent(props.child));
-        } else {
-          btn.textContent = props.child;
-        }
-      }
-      if (props.action) {
-        btn.addEventListener('click', () => handleButtonClick(props.action));
-      }
-      return btn;
-    }
-
-    case 'MaterialTable': {
-      const tbl = document.createElement('table');
-      tbl.style.cssText = 'width:100%;border-collapse:collapse;font-size:12.5px;';
-      const thead = document.createElement('thead');
-      const trH = document.createElement('tr');
-      for (const col of props.columns || []) {
-        const th = document.createElement('th');
-        th.textContent = col.header;
-        th.style.cssText = 'text-align:left;padding:6px 8px;border-bottom:1px solid rgba(148,163,184,0.3);color:#94a3b8;font-weight:600;';
-        trH.appendChild(th);
-      }
-      thead.appendChild(trH);
-      tbl.appendChild(thead);
-      const tbody = document.createElement('tbody');
-      for (const row of props.rows || []) {
-        const tr = document.createElement('tr');
-        for (const col of props.columns || []) {
-          const td = document.createElement('td');
-          td.textContent = row[col.field] ?? '';
-          td.style.cssText = 'padding:6px 8px;border-bottom:1px solid rgba(148,163,184,0.14);';
-          tr.appendChild(td);
-        }
-        tbody.appendChild(tr);
-      }
-      tbl.appendChild(tbody);
-      return tbl;
-    }
-
-    case 'Stepper': {
-      const wrap = document.createElement('div');
-      wrap.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
-      (props.steps || []).forEach((s, idx) => {
-        const row = document.createElement('div');
-        row.style.cssText = 'display:flex;align-items:flex-start;gap:8px;font-size:12.5px;';
-        const dot = document.createElement('span');
-        const bg = s.status === 'completed' ? '#22c55e' : s.status === 'in_progress' ? '#3b82f6' : '#64748b';
-        dot.style.cssText = `width:18px;height:18px;border-radius:999px;background:${bg};color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0;`;
-        dot.textContent = s.status === 'completed' ? '✓' : String(idx + 1);
-        const body = document.createElement('div');
-        body.innerHTML = `<div style="font-weight:600">${s.title || ''}</div>${s.helpText ? `<div style="opacity:0.75;font-size:11.5px">${s.helpText}</div>` : ''}`;
-        row.appendChild(dot);
-        row.appendChild(body);
-        wrap.appendChild(row);
-      });
-      return wrap;
-    }
-
-    case 'MaterialExpansionPanel': {
-      const det = document.createElement('details');
-      det.open = Boolean(props.expanded);
-      det.style.cssText = 'border:1px solid rgba(148,163,184,0.25);border-radius:8px;padding:8px 10px;';
-      const sum = document.createElement('summary');
-      sum.style.cssText = 'cursor:pointer;font-weight:600;font-size:13px;';
-      sum.textContent = props.title + (props.description ? ` — ${props.description}` : '');
-      det.appendChild(sum);
-      const body = document.createElement('div');
-      body.style.marginTop = '8px';
-      renderChildren(props.children, body);
-      det.appendChild(body);
-      return det;
-    }
-
-    case 'VegaChart': {
-      let spec = props.spec || {};
-      if (typeof spec === 'string') {
-        try { spec = JSON.parse(spec); } catch { spec = {}; }
-      }
-      const values = spec.data?.values || [];
-      const xField = spec.encoding?.x?.field || 'percent';
-      const yField = spec.encoding?.y?.field || 'bin';
-      const colorField = spec.encoding?.color?.field;
-      const maxVal = Math.max(100, ...values.map(v => Number(v[xField]) || 0));
-      const wrap = document.createElement('div');
-      wrap.style.cssText = 'padding:10px;border-radius:8px;background:rgba(15,23,42,0.45);border:1px solid rgba(148,163,184,0.2);';
-      if (spec.title) {
-        const t = document.createElement('div');
-        t.style.cssText = 'font-size:12px;font-weight:600;margin-bottom:8px;opacity:0.85;';
-        t.textContent = spec.title;
-        wrap.appendChild(t);
-      }
-      for (const item of values) {
-        const val = Number(item[xField]) || 0;
-        const status = String(item[colorField] || '').toUpperCase();
-        const barColor = status.includes('CRIT') ? '#ef4444' : status.includes('WARN') ? '#f59e0b' : '#22c55e';
-        const row = document.createElement('div');
-        row.style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:11.5px;';
-        row.innerHTML = `<span style="width:125px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${item[yField] || ''}</span><div style="flex:1;height:10px;background:rgba(148,163,184,0.18);border-radius:4px;overflow:hidden;"><div style="width:${Math.max(4, (val / maxVal) * 100)}%;height:100%;background:${barColor};border-radius:4px;"></div></div><span style="width:42px;text-align:right;font-weight:600;">${val}</span>`;
-        wrap.appendChild(row);
-      }
-      return wrap;
-    }
-
-    case 'TextField': {
-      const wrap = document.createElement('div');
-      wrap.className = 'a2ui-field';
-      const lbl = document.createElement('label');
-      lbl.textContent = resolveValue(props.label);
-
-      const fieldType = props.textFieldType || 'shortText';
-      let inp;
-      if (fieldType === 'longText') {
-        inp = document.createElement('textarea');
-        inp.rows = 3;
-      } else {
-        inp = document.createElement('input');
-        inp.type = fieldType === 'number' ? 'number' :
-                   fieldType === 'obscured' ? 'password' : 'text';
-      }
-      inp.value = resolveValue(props.text);
-
-      if (props.text?.path) {
-        const p = props.text.path;
-        inp.addEventListener('input', e => {
-          dataModel[p] = e.target.value;
-          dataModel[p.replace(/^\//, '')] = e.target.value;
-        });
-      }
-      wrap.appendChild(lbl);
-      wrap.appendChild(inp);
-      return wrap;
-    }
-
-    case 'MultipleChoice': {
-      const wrap = document.createElement('div');
-      wrap.className = 'a2ui-mc';
-      const sel = document.createElement('select');
-      const emptyOpt = document.createElement('option');
-      emptyOpt.value = ''; emptyOpt.textContent = 'Select…';
-      sel.appendChild(emptyOpt);
-
-      for (const opt of props.options || []) {
-        const o = document.createElement('option');
-        o.value = opt.value;
-        o.textContent = resolveValue(opt.label);
-        sel.appendChild(o);
-      }
-
-      const selPath = props.selections?.path;
-      if (selPath) {
-        sel.value = dataModel[selPath] || '';
-        sel.addEventListener('change', e => {
-          dataModel[selPath] = e.target.value;
-          dataModel[selPath.replace(/^\//, '')] = e.target.value;
-        });
-      }
-      wrap.appendChild(sel);
-      return wrap;
-    }
-
-    case 'CheckBox': {
-      const label = document.createElement('label');
-      label.className = 'a2ui-checkbox';
-      const inp = document.createElement('input');
-      inp.type = 'checkbox';
-
-      const valObj = props.value;
-      if (valObj?.path) {
-        const p = valObj.path;
-        inp.checked = !!dataModel[p];
-        inp.addEventListener('change', e => {
-          dataModel[p] = e.target.checked;
-          dataModel[p.replace(/^\//, '')] = e.target.checked;
-        });
-      } else if (valObj?.literalBoolean !== undefined) {
-        inp.checked = valObj.literalBoolean;
-      }
-
-      const span = document.createElement('span');
-      span.textContent = resolveValue(props.label);
-      label.appendChild(inp);
-      label.appendChild(span);
-      return label;
-    }
-
-    case 'Slider': {
-      const wrap = document.createElement('div');
-      wrap.className = 'a2ui-slider';
-      const lbl = document.createElement('label');
-      const lbl_text = document.createElement('span');
-      lbl_text.textContent = resolveValue(props.label) || 'Value';
-      const val_span = document.createElement('span');
-      const inp = document.createElement('input');
-      inp.type = 'range';
-      inp.min = props.minValue ?? 0;
-      inp.max = props.maxValue ?? 100;
-
-      const valPath = props.value?.path;
-      const initVal = valPath
-        ? (dataModel[valPath] ?? props.minValue ?? 0)
-        : (props.value?.literalNumber ?? 0);
-      inp.value = initVal;
-      val_span.textContent = initVal;
-
-      if (valPath) {
-        inp.addEventListener('input', e => {
-          val_span.textContent = e.target.value;
-          dataModel[valPath] = Number(e.target.value);
-          dataModel[valPath.replace(/^\//, '')] = Number(e.target.value);
-        });
-      }
-      lbl.appendChild(lbl_text);
-      lbl.appendChild(val_span);
-      wrap.appendChild(lbl);
-      wrap.appendChild(inp);
-      return wrap;
-    }
-
-    case 'DateTimeInput': {
-      const wrap = document.createElement('div');
-      wrap.className = 'a2ui-field';
-      const inp = document.createElement('input');
-      if (props.enableDate === false && props.enableTime === true) inp.type = 'time';
-      else if (props.enableDate === true && props.enableTime === false) inp.type = 'date';
-      else inp.type = 'datetime-local';
-
-      const valObj = props.value;
-      if (valObj?.path) {
-        const p = valObj.path;
-        inp.value = dataModel[p] || '';
-        inp.addEventListener('change', e => {
-          dataModel[p] = e.target.value;
-          dataModel[p.replace(/^\//, '')] = e.target.value;
-        });
-      } else if (valObj?.literalString) {
-        inp.value = valObj.literalString;
-      }
-      wrap.appendChild(inp);
-      return wrap;
-    }
-
-    case 'Tabs': {
-      const wrap = document.createElement('div');
-      wrap.className = 'a2ui-tabs';
-      const bar = document.createElement('div');
-      bar.className = 'a2ui-tab-bar';
-      const content = document.createElement('div');
-      content.className = 'a2ui-tab-content';
-
-      (props.tabItems || []).forEach((tab, i) => {
-        const btn = document.createElement('button');
-        btn.className = 'a2ui-tab-btn' + (i === 0 ? ' active' : '');
-        btn.textContent = resolveValue(tab.title);
-        btn.addEventListener('click', () => {
-          bar.querySelectorAll('.a2ui-tab-btn').forEach(b => b.classList.remove('active'));
-          btn.classList.add('active');
-          content.innerHTML = '';
-          if (tab.child) content.appendChild(renderComponent(tab.child));
-        });
-        bar.appendChild(btn);
-      });
-
-      wrap.appendChild(bar);
-      if (props.tabItems?.[0]?.child) {
-        content.appendChild(renderComponent(props.tabItems[0].child));
-      }
-      wrap.appendChild(content);
-      return wrap;
-    }
-
-    case 'WebFrameSrcdoc': {
-      const iframe = document.createElement('iframe');
-      iframe.className = 'a2ui-iframe';
-      iframe.srcdoc = resolveValue(props.srcdoc);
-      iframe.style.height = (props.height || 300) + 'px';
-      iframe.setAttribute('sandbox', 'allow-scripts');
-      return iframe;
-    }
-
-    case 'WebFrameUrl': {
-      const iframe = document.createElement('iframe');
-      iframe.className = 'a2ui-iframe';
-      iframe.src = resolveValue(props.url);
-      iframe.style.height = (props.height || 300) + 'px';
-      iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin');
-      return iframe;
-    }
-
-    case 'Modal': {
-      // Render entry point; clicking opens a simple overlay
-      const btn = renderComponent(props.entryPointChild);
-      if (props.contentChild && btn) {
-        btn.addEventListener('click', () => {
-          const overlay = document.createElement('div');
-          overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:999;display:flex;align-items:center;justify-content:center';
-          const box = document.createElement('div');
-          box.style.cssText = 'background:#161b22;border:1px solid #30363d;border-radius:12px;padding:24px;max-width:480px;width:90%;position:relative';
-          const close = document.createElement('button');
-          close.textContent = '✕';
-          close.style.cssText = 'position:absolute;top:12px;right:12px;background:none;border:none;color:#8b949e;font-size:1.2rem;cursor:pointer';
-          close.onclick = () => overlay.remove();
-          box.appendChild(close);
-          box.appendChild(renderComponent(props.contentChild));
-          overlay.appendChild(box);
-          overlay.onclick = e => { if (e.target === overlay) overlay.remove(); };
-          document.body.appendChild(overlay);
-        });
-      }
-      return btn;
-    }
-
-    default: {
-      const el = document.createElement('div');
-      el.className = 'a2ui-unknown';
-      el.textContent = `[Unknown component: ${type} id=${id}]`;
-      return el;
-    }
-  }
-}
-
-function renderChildren(childrenSpec, container) {
-  if (!childrenSpec) return;
-  const ids = Array.isArray(childrenSpec) ? childrenSpec : (childrenSpec.explicitList || []);
-  for (const id of ids) {
-    const child = renderComponent(id);
-    if (child) container.appendChild(child);
-  }
-}
-
-// ──────────────────────────────────────────────────────────────
-// Button action handler
-// ──────────────────────────────────────────────────────────────
-function handleButtonClick(action) {
-  const ev = action.event || action;
-  const userAction = { name: ev.name, context: {} };
-  let msgText = 'Action: ' + ev.name;
-
-  for (const item of action.context || []) {
-    const val = resolveValue(item.value);
-    userAction.context[item.key] = val;
-    if (item.key === 'message' && val) msgText = String(val);
-  }
-
-  sendUserAction(userAction, msgText);
-}
-</script>
+<aside id="inspector">
+  <div class="tabs-ins">
+    <button data-tab-btn="json">JSON</button><button data-tab-btn="data">Data model</button><button data-tab-btn="validation">Validation</button>
+    <button data-tab-btn="actions">Actions</button><button data-tab-btn="warnings">Warnings<span id="warn-count" hidden></span></button>
+  </div>
+  <div class="pane" data-pane="json"><div style="margin-bottom:6px"><button class="btn sm" id="btn-copy">Copy</button></div><pre id="json-view"></pre></div>
+  <div class="pane" data-pane="data" hidden><pre id="data-view"></pre></div>
+  <div class="pane" data-pane="validation" hidden><div id="val-body"></div></div>
+  <div class="pane" data-pane="actions" hidden><div id="actions-view"></div></div>
+  <div class="pane" data-pane="warnings" hidden><div id="warn-view"></div></div>
+</aside>
+<div id="toast"></div>
+
+<script src="/js/icons.js"></script>
+<script src="/js/vega_svg.js"></script>
+<script src="/js/a2ui_renderer.js"></script>
+<script src="/js/studio_app.js"></script>
 </body>
 </html>

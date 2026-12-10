@@ -38,9 +38,10 @@ from a2a.utils.constants import (
     EXTENDED_AGENT_CARD_PATH,
 )
 from a2ui.a2a.extension import try_activate_a2ui_extension
-from a2ui.schema.constants import VERSION_0_8
+from a2ui.schema.constants import VERSION_0_8, VERSION_0_9
 from google.adk.a2a.utils.agent_card_builder import AgentCardBuilder
 from google.genai import types as genai_types
+from jsonschema import ValidationError
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -54,6 +55,7 @@ _ADK_AGENT_EXECUTOR_EXTENSION_URI = (
     "https://google.github.io/adk-docs/a2a/a2a-extension/"
 )
 _A2UI_V08_EXTENSION_URI = "https://a2ui.org/a2a-extension/a2ui/v0.8"
+_A2UI_V09_EXTENSION_URI = "https://a2ui.org/a2a-extension/a2ui/v0.9"
 
 
 def _default_capabilities() -> AgentCapabilities:
@@ -84,16 +86,117 @@ def _activate_a2ui_version(
     context: agent_execution.RequestContext,
     agent_card: types.AgentCard,
 ) -> str:
+    """Return the A2UI version to emit; v0.9 unless v0.8 is explicitly requested.
+
+    The agent card advertises v0.9 only (like Google's official Gemini
+    Enterprise sample). Clients that send no extension header still get v0.9
+    Material cards. v0.8 is only used when a client explicitly asks for it
+    without also accepting v0.9.
+    """
+    requested = set(getattr(context, "requested_extensions", None) or ())
+    version = _negotiate_a2ui_version(context, agent_card, requested)
+    logger.info(
+        "Incoming A2A requested_extensions=%s activated_a2ui=%s", sorted(requested), version
+    )
+    if any("a2ui/v1.0" in uri or "a2ui/v1_0" in uri for uri in requested):
+        logger.info(
+            "Host advertised A2UI v1.0; agent currently serves v0.9 - "
+            "see docs/A2UI_COMPATIBILITY.md"
+        )
+    return version
+
+
+def _negotiate_a2ui_version(context, agent_card, requested: set) -> str:
     active_version = try_activate_a2ui_extension(context, agent_card)
     if active_version:
         return active_version
 
-    context.add_activated_extension(_A2UI_V08_EXTENSION_URI)
-    logger.warning(
-        "No A2UI extension requested; defaulting to v0.8 for "
-        "Gemini Enterprise compatibility."
-    )
-    return VERSION_0_8
+    if _A2UI_V08_EXTENSION_URI in requested and _A2UI_V09_EXTENSION_URI not in requested:
+        context.add_activated_extension(_A2UI_V08_EXTENSION_URI)
+        logger.info("Client explicitly requested A2UI v0.8; using the v0.8 downgrade.")
+        return VERSION_0_8
+
+    context.add_activated_extension(_A2UI_V09_EXTENSION_URI)
+    logger.info("No A2UI extension negotiated; defaulting to A2UI v0.9.")
+    return VERSION_0_9
+
+
+def _literal(value):
+    if isinstance(value, dict):
+        for key in ("literalString", "literalNumber", "literalBoolean"):
+            if key in value:
+                return value[key]
+    return value
+
+
+def _context_to_dict(raw_context) -> dict:
+    """Normalize a v0.9 dict context or a v0.8 key/value list into a dict."""
+    if isinstance(raw_context, dict):
+        return {k: _literal(v) for k, v in raw_context.items()}
+    if isinstance(raw_context, list):
+        return {
+            item["key"]: _literal(item.get("value"))
+            for item in raw_context
+            if isinstance(item, dict) and "key" in item
+        }
+    return {}
+
+
+def parse_a2ui_action(data) -> dict | None:
+    """Extract ``{"name", "context"}`` from a client action DataPart payload.
+
+    v0.9 clients send ``{"version": "v0.9", "action": {"name", "context"}}``;
+    v0.8 clients send ``{"userAction": {"name", "context"}}``. v0.9 is tried
+    first, then v0.8.
+    """
+    if not isinstance(data, dict):
+        return None
+    action = data.get("action")
+    if isinstance(action, dict) and isinstance(action.get("name"), str):
+        return {"name": action["name"], "context": _context_to_dict(action.get("context"))}
+    event = action.get("event") if isinstance(action, dict) else None
+    if isinstance(event, dict) and isinstance(event.get("name"), str):
+        return {"name": event["name"], "context": _context_to_dict(event.get("context"))}
+    user_action = data.get("userAction")
+    if isinstance(user_action, dict):
+        name = user_action.get("name") or user_action.get("actionName")
+        if isinstance(name, str):
+            return {"name": name, "context": _context_to_dict(user_action.get("context"))}
+    return None
+
+
+def extract_a2ui_action(message) -> dict | None:
+    """Return the first A2UI action found in an A2A message's parts."""
+    for part in getattr(message, "parts", None) or []:
+        data_part = getattr(part, "root", part)
+        action = parse_a2ui_action(getattr(data_part, "data", None))
+        if action:
+            return action
+    return None
+
+
+def action_to_query(action: dict) -> str:
+    """Best natural-language query for an action the router does not know."""
+    ctx = action.get("context") or {}
+    for key in ("prompt", "message", "query"):
+        value = ctx.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return str(action.get("name", "")).replace("_", " ").strip()
+
+
+def _is_conversational(query: str) -> bool:
+    """Open-ended explanatory asks go to the model; everything else is routed."""
+    lowered = query.strip().lower()
+    return lowered.startswith(("why ", "how come", "explain", "should i", "what happened", "tell me about"))
+
+
+def route_a2ui_action(action: dict) -> tuple[str, list[dict] | None]:
+    """Resolve an action to ``(query_text, deterministic_card_messages_or_None)``."""
+    from app.a2ui_generator import route_action
+
+    messages = route_action(action.get("name", ""), action.get("context") or {})
+    return action_to_query(action), messages
 
 
 def _has_complete_a2ui_surface(parts: list[types.Part]) -> bool:
@@ -156,29 +259,28 @@ class CustomA2aAgentExecutor(agent_execution.AgentExecutor):
         active_a2ui_version = _activate_a2ui_version(context, self._agent_card)
         logger.info("Activated A2UI extension version: %s", active_a2ui_version)
 
-        # Extract userAction from incoming A2A message DataParts if present
+        # Client button clicks: v0.9 {"version","action"} first, then v0.8 userAction.
+        action_messages: list[dict] | None = None
         try:
-            if hasattr(context, "message") and context.message and hasattr(context.message, "parts"):
-                for part in context.message.parts:
-                    data_part = getattr(part, "root", part)
-                    if hasattr(data_part, "data") and data_part.data:
-                        data = data_part.data
-                        if isinstance(data, dict):
-                            user_action = data.get("userAction", {})
-                            action_context = user_action.get("context", {})
-                            msg = None
-                            if isinstance(action_context, dict):
-                                msg = action_context.get("message") or action_context.get("query")
-                            elif isinstance(action_context, list):
-                                for item in action_context:
-                                    if isinstance(item, dict) and item.get("key") in ("message", "query"):
-                                        val = item.get("value")
-                                        msg = val.get("literalString") if isinstance(val, dict) else str(val)
-                            if msg:
-                                query = msg
-                                logger.info("Extracted A2UI userAction message: %s", query)
+            action = extract_a2ui_action(getattr(context, "message", None))
+            if action:
+                routed_query, action_messages = route_a2ui_action(action)
+                if routed_query:
+                    query = routed_query
+                logger.info("A2UI action %s routed deterministically=%s", action["name"], action_messages is not None)
         except Exception as ex:
-            logger.warning("Failed to parse userAction context: %s", ex)
+            logger.warning("Failed to route A2UI action: %s", ex)
+
+        # Recognized intents (inventory, spend, reorder, equipment, ...) are
+        # answered with the deterministic live-data card without an LLM round
+        # trip, so the prose can never contradict the card.
+        if action_messages is None and query and not _is_conversational(query):
+            try:
+                from app.a2ui_generator import match_scenario_card
+
+                action_messages = match_scenario_card(query)
+            except Exception as ex:
+                logger.warning("Intent routing failed, falling back to the model: %s", ex)
 
         task = context.current_task
 
@@ -208,14 +310,19 @@ class CustomA2aAgentExecutor(agent_execution.AgentExecutor):
 
         content = genai_types.Content(role="user", parts=[{"text": query}])
 
-
         text_chunks: list[str] = []
         data_parts: list[types.Part] = []
 
-        try:
+        async def _run_llm():
+            if action_messages is not None:
+                return
             async for event in self._runner.run_async(
                 user_id=self._user_id, session_id=session.id, new_message=content
             ):
+                yield event
+
+        try:
+            async for event in _run_llm():
                 if hasattr(event, "content") and event.content and event.content.parts:
                     for part in event.content.parts:
                         if hasattr(part, "text") and part.text:
@@ -263,40 +370,69 @@ class CustomA2aAgentExecutor(agent_execution.AgentExecutor):
 
         a2a_parts: list[types.Part] = []
 
+        import re
+
+        from app.a2ui_config import (
+            convert_v09_messages_to_v08,
+            normalize_a2ui_messages,
+            validate_a2ui_messages,
+            validate_a2ui_v08_messages,
+        )
+        from app.a2ui_generator import card_summary, get_scenario_card
+
+        llm_text = ""
         if text_chunks:
-            import re
-            clean_summary = "\n\n".join(text_chunks)
-            clean_summary = re.sub(r"</?a2a_datapart_json>", "", clean_summary)
-            clean_summary = re.sub(r"<a2ui-json>.*?</a2ui-json>", "", clean_summary, flags=re.DOTALL)
-            clean_summary = re.sub(r"```(?:json)?.*", "", clean_summary, flags=re.DOTALL).strip()
-            if clean_summary:
-                a2a_parts.append(types.Part(root=types.TextPart(text=clean_summary)))
+            llm_text = "\n\n".join(text_chunks)
+            llm_text = re.sub(r"</?a2a_datapart_json>", "", llm_text)
+            llm_text = re.sub(r"<a2ui-json>.*?</a2ui-json>", "", llm_text, flags=re.DOTALL)
+            llm_text = re.sub(r"```(?:json)?.*", "", llm_text, flags=re.DOTALL).strip()
 
-        # A partial surface is not renderable, so replace it with the complete
-        # deterministic card rather than returning only createSurface.
-        if not _has_complete_a2ui_surface(data_parts):
-            from app.a2ui_generator import get_scenario_card
-            scenario_msgs = get_scenario_card(query=query, text="\n\n".join(text_chunks))
-            data_parts = []
-            for msg in scenario_msgs:
-                data_parts.append(
-                    types.Part(
-                        root=types.DataPart(
-                            data=msg,
-                            metadata={"mimeType": "application/json+a2ui"},
-                        )
-                    )
-                )
-
-        a2ui_messages = [
-            part.root.data
-            for part in data_parts
-            if isinstance(part.root, types.DataPart)
-            and isinstance(part.root.data, dict)
-        ]
-        from app.a2ui_config import normalize_a2ui_messages
-
+        # Prefer (1) the deterministic card for a routed button click or a
+        # recognized intent, then (2) a complete, schema-valid model-authored surface for novel asks,
+        # else the default live fleet card. Whenever the card is
+        # deterministic the prose is derived from the card itself so text and
+        # card can never contradict each other.
+        a2ui_messages: list[dict] | None = None
+        deterministic = False
+        if action_messages is not None:
+            a2ui_messages = action_messages
+            deterministic = True
+        elif _has_complete_a2ui_surface(data_parts):
+            candidate = [
+                part.root.data
+                for part in data_parts
+                if isinstance(part.root, types.DataPart) and isinstance(part.root.data, dict)
+            ]
+            try:
+                candidate = normalize_a2ui_messages(candidate)
+                validate_a2ui_messages(candidate)
+                a2ui_messages = candidate
+            except (ValidationError, KeyError, TypeError) as ex:
+                logger.warning("Model A2UI surface failed validation; using live card: %s", ex)
+        if a2ui_messages is None:
+            a2ui_messages = get_scenario_card(query=query, text=llm_text)
+            deterministic = True
         a2ui_messages = normalize_a2ui_messages(a2ui_messages)
+
+        if deterministic:
+            summary = card_summary(a2ui_messages)
+            a2a_parts.append(types.Part(root=types.TextPart(text=summary)))
+        elif llm_text:
+            a2a_parts.append(types.Part(root=types.TextPart(text=llm_text)))
+
+        try:
+            if active_a2ui_version == VERSION_0_8:
+                a2ui_messages = convert_v09_messages_to_v08(a2ui_messages)
+                validate_a2ui_v08_messages(a2ui_messages)
+            else:
+                validate_a2ui_messages(a2ui_messages)
+        except Exception as ex:
+            logger.exception("A2UI card failed validation")
+            await updater.failed(
+                message=utils.new_agent_text_message(f"Could not render card: {ex!s}"[:300])
+            )
+            return
+        _scope_a2ui_surface_ids(a2ui_messages, task.id)
         data_parts = [
             types.Part(
                 root=types.DataPart(
@@ -306,28 +442,6 @@ class CustomA2aAgentExecutor(agent_execution.AgentExecutor):
             )
             for message in a2ui_messages
         ]
-        if active_a2ui_version == VERSION_0_8:
-            from app.a2ui_config import (
-                convert_v09_messages_to_v08,
-                validate_a2ui_v08_messages,
-            )
-
-            a2ui_messages = convert_v09_messages_to_v08(a2ui_messages)
-            validate_a2ui_v08_messages(a2ui_messages)
-            data_parts = [
-                types.Part(
-                    root=types.DataPart(
-                        data=message,
-                        metadata={"mimeType": "application/json+a2ui"},
-                    )
-                )
-                for message in a2ui_messages
-            ]
-        else:
-            from app.a2ui_config import validate_a2ui_messages
-
-            validate_a2ui_messages(a2ui_messages)
-        _scope_a2ui_surface_ids(a2ui_messages, task.id)
         a2a_parts.extend(data_parts)
 
         if not a2a_parts:

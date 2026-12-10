@@ -1,0 +1,58 @@
+name: A2UI Compatibility Watch
+
+on:
+  schedule:
+    - cron: "0 14 * * 1"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: a2ui-compat-watch
+  cancel-in-progress: true
+
+jobs:
+  check-compat:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Check upstream A2UI vs Gemini Enterprise support
+        id: compat
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set +e
+          python3 scripts/check_a2ui_compat.py \
+            --markdown-out /tmp/a2ui-compat-report.md --fail-on-drift
+          rc=$?
+          set -e
+          cat /tmp/a2ui-compat-report.md >> "$GITHUB_STEP_SUMMARY" || true
+          echo "rc=${rc}" >> "$GITHUB_OUTPUT"
+          if [ "${rc}" -eq 1 ]; then
+            exit 1
+          fi
+
+      - name: Open or update drift issue
+        if: steps.compat.outputs.rc == '2'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          title="A2UI upstream / Gemini Enterprise compatibility drift"
+          num="$(gh issue list --state open --search "${title} in:title" \
+            --json number --jq '.[0].number // empty')"
+          if [ -n "${num}" ]; then
+            gh issue comment "${num}" --body-file /tmp/a2ui-compat-report.md
+          else
+            gh issue create --title "${title}" \
+              --body-file /tmp/a2ui-compat-report.md
+          fi

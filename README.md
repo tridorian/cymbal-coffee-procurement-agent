@@ -46,6 +46,26 @@ uv run pytest tests/unit/ --cov=app --cov-fail-under=80
 uv run python local_tester/server.py   # Local A2UI canvas at http://localhost:8001
 ```
 
+#### Preview cards without deploying (A2UI v0.9 Studio)
+```bash
+python3 local_tester/studio.py --port 8010   # stdlib only; see local_tester/STUDIO.md
+# http://127.0.0.1:8010/?surface=fleet_inventory&state=multi_crisis&theme=dark&vw=390
+python3 local_tester/capture_studio.py --quick   # Playwright screenshots, fails on console errors
+```
+
+#### Persona prompt evals and local ADK
+```bash
+python3 tests/eval/run_persona_eval.py   # offline, no credentials; see tests/eval/README.md
+uv run adk web      # interactive local agent UI
+uv run adk run app  # CLI chat
+```
+
+#### Hybrid UI
+Inline A2UI v0.9 cards (Material components, `VegaChart`) and a `Canvas` side panel
+are served by the A2A agent. The MCP App (`ui://`) serves focused task cards and the
+full Fleet Operations view. A2UI version support is tracked in
+`docs/A2UI_COMPATIBILITY.md` (`python3 scripts/check_a2ui_compat.py`).
+
 ### Demo 2 (`mcp_compliance_app/` — Node.js 20+ + `npm`)
 ```bash
 cd mcp_compliance_app

@@ -1,971 +1,1670 @@
 # Copyright 2026 Google LLC
 
-"""Deterministic A2UI v0.9 Material + VegaChart Card Generator.
+"""Deterministic A2UI v0.9 card generator for the Cymbal Coffee agent.
 
-Builds schema-valid Gemini Enterprise Composite Catalog v0.9 surfaces
-(MaterialCard, MaterialProgressBar, MaterialTable, Stepper, VegaChart,
-MaterialExpansionPanel, MaterialBadge, MaterialButton) with seamless v0.8
-fallback compatibility via app.a2ui_config.convert_v09_messages_to_v08.
+Every card is built from the LIVE database snapshot (see ``app.a2ui_data``):
+a healthy fleet renders nominal green cards, a stockout or warm chiller renders
+warnings. Cards use the Gemini Enterprise composite catalog (Material
+components, VegaChart, Stepper, Canvas) and the canonical 3-message v0.9 wire
+format: ``createSurface`` (+theme), ``updateComponents``, ``updateDataModel``.
 
-Demo flow (linear, no circular PO loops):
-  Card 1 (Fleet Alert) -> Card 2 (PO Confirmed) -> Card 5 (Delivery Tracking)
-                       \\-> Card 3 (Consumption)  -> Card 2 (PO Confirmed)
-                                                         \\-> Card 4 (Manager Notified)
-  Card 6 (Equipment) -> Card 4 (Manager Notified) -> Card 1 (Fleet Alert)
+Public builders (surfaceId): ``build_fleet_inventory_card`` (fleet_inventory),
+``build_visual_chart_card`` (visual_chart), ``build_consumption_analysis_card``
+(consumption_analysis), ``build_budget_spend_card`` (budget_spend),
+``build_reorder_form_card`` (reorder_form), ``build_po_confirmation_card``
+(po_confirmation), ``build_delivery_tracking_card`` (delivery_tracking),
+``build_equipment_diagnostic_card`` (equipment_diagnostic),
+``build_notification_confirmed_card`` (notification_confirmed),
+``build_capabilities_card`` (capabilities), ``build_store_not_found_card``
+(store_not_found) and ``build_fleet_canvas_cockpit_card`` (fleet_command_center).
+``route_action`` maps button clicks (action names) to cards and
+``get_scenario_card`` maps free text to cards.
 """
 
-import json
+from __future__ import annotations
+
 import logging
 import re
+import time
 from typing import Any
 
-from app.a2ui_config import GE_COMPOSITE_CATALOG_ID, normalize_a2ui_messages
-from app.database import get_all_stores_telemetry
+from app.a2ui_cockpit import build_fleet_canvas_cockpit_card
+from app.a2ui_config import _ascii_text, assemble_surface
+from app.a2ui_data import (
+    CATEGORY_LABELS,
+    build_snapshot,
+    find_bin,
+    find_store,
+    lowest_bin,
+    money,
+    money0,
+    po_total,
+)
 
 logger = logging.getLogger(__name__)
 
+SCHEMA_VEGA = "https://vega.github.io/schema/vega-lite/v5.json"
+COLOR_OK = "#00897B"
+COLOR_WARN = "#F9AB00"
+COLOR_CRIT = "#D93025"
+COLOR_TRACK = "#9AA0A6"
+STATUS_COLOR = {"OPTIMAL": COLOR_OK, "WARNING": COLOR_WARN, "CRITICAL": COLOR_CRIT}
+STATUS_UI_COLOR = {"OPTIMAL": "primary", "WARNING": "accent", "CRITICAL": "warn"}
+STATUS_WORD = {"OPTIMAL": "OK", "WARNING": "LOW", "CRITICAL": "CRITICAL"}
+EXPEDITED_LEAD_HOURS = 2.0
+DEFAULT_CARRIER = "Pacific Express Courier"
+DEFAULT_DRIVER = "Marcus V."
 
-def _surface(surface_id: str, components: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Wrap components in canonical A2UI v0.9 createSurface + updateComponents."""
-    return normalize_a2ui_messages(
-        [
-            {
-                "version": "v0.9",
-                "createSurface": {
-                    "surfaceId": surface_id,
-                    "catalogId": GE_COMPOSITE_CATALOG_ID,
-                },
-            },
-            {
-                "version": "v0.9",
-                "updateComponents": {
-                    "surfaceId": surface_id,
-                    "components": components,
-                },
-            },
-        ]
-    )
+_TAB_INDEX = {"critical": 0, "beans": 1, "milk": 2, "stores": 3}
 
 
-def _live_critical_bins() -> list[tuple[str, float, str]]:
-    """Read live critical/low bins from database with deterministic fallback."""
-    fallback = [
-        ("Downtown: Barista Oat Milk", 6.2, "CRITICAL"),
-        ("Downtown: Signature Espresso", 14.7, "CRITICAL"),
-        ("SFO Terminal 2: Organic Dark Roast", 14.1, "CRITICAL"),
-    ]
-    try:
-        stores = get_all_stores_telemetry()
-        rows: list[tuple[str, float, str]] = []
-        for store in stores:
-            sname = store.get("store_name", store.get("store_id", "Store"))
-            short_store = "Downtown" if "Downtown" in sname else sname.replace(" Store", "")
-            for bin_info in store.get("bins", []):
-                pct = float(bin_info.get("level_percent", 100.0))
-                status = str(bin_info.get("status", "OK")).upper()
-                if pct < 25.0 or status in ("CRITICAL", "WARNING"):
-                    rows.append(
-                        (
-                            f"{short_store}: {bin_info.get('item_name', 'Bin')}",
-                            pct,
-                            "CRITICAL" if pct < 15.0 else "WARNING",
-                        )
-                    )
-        if rows:
-            rows.sort(key=lambda r: r[1])
-            return rows[:3]
-    except Exception as exc:
-        logger.debug("Using fallback telemetry bins: %s", exc)
-    return fallback
+# ---------------------------------------------------------------------------
+# Surface DSL
+# ---------------------------------------------------------------------------
+def _short(value: Any, limit: int = 40) -> str:
+    text = str(_ascii_text(str(value)))
+    return text if len(text) <= limit else text[: limit - 3] + "..."
 
 
-def build_fleet_inventory_card() -> list[dict[str, Any]]:
-    """Build Fleet Critical Stock Alert Card (Card 1 — Demo Entry Point)."""
-    bins = _live_critical_bins()
-    critical_count = sum(1 for _, pct, _ in bins if pct < 15.0) or len(bins)
+def _compact_item(name: str) -> str:
+    """'Barista Edition Oat Milk' -> 'Oat Milk' for short button labels."""
+    for prefix in ("Barista Edition ", "Organic ", "Artisanal ", "Signature ", "Single-Origin "):
+        if name.startswith(prefix):
+            name = name[len(prefix):]
+    return _short(name, 20)
 
-    components: list[dict[str, Any]] = [
-        {
-            "id": "root",
-            "component": "MaterialCard",
-            "appearance": "outlined",
-            "align": "stretch",
-            "children": [
-                "header_row",
-                "sub_txt",
-                "div_1",
-                "bins_col",
-                "div_2",
-                "actions_row",
-            ],
-        },
-        {
-            "id": "header_row",
-            "component": "MaterialRow",
-            "justify": "spaceBetween",
-            "align": "center",
-            "children": ["title_group", "alert_badge"],
-        },
-        {
-            "id": "title_group",
-            "component": "MaterialRow",
-            "justify": "start",
-            "align": "center",
-            "children": ["hdr_icon", "title"],
-        },
-        {
-            "id": "hdr_icon",
-            "component": "MaterialIcon",
-            "icon": "warning",
-            "color": "warn",
-        },
-        {
-            "id": "title",
-            "component": "MaterialText",
-            "text": "Fleet Critical Stock Alert",
-            "usageHint": "h2",
-        },
-        {
-            "id": "alert_badge",
-            "component": "MaterialBadge",
-            "text": str(critical_count),
-            "color": "warn",
-            "children": ["badge_icon"],
-        },
-        {
-            "id": "badge_icon",
-            "component": "MaterialIcon",
-            "icon": "notifications_active",
-            "color": "warn",
-        },
-        {
-            "id": "sub_txt",
-            "component": "MaterialText",
-            "text": f"{len(bins)} Low-Capacity Bins Detected Across Cymbal Stores",
-            "usageHint": "caption",
-        },
-        {"id": "div_1", "component": "MaterialDivider"},
-        {
-            "id": "bins_col",
-            "component": "MaterialColumn",
-            "align": "stretch",
-            "children": [f"bin_block_{idx}" for idx in range(len(bins))],
-        },
-    ]
 
-    for idx, (label, pct, status) in enumerate(bins):
-        color = "warn" if pct < 15.0 else "accent"
-        components.extend(
-            [
-                {
-                    "id": f"bin_block_{idx}",
-                    "component": "MaterialColumn",
-                    "align": "stretch",
-                    "children": [f"bin_row_{idx}", f"bin_bar_{idx}"],
-                },
-                {
-                    "id": f"bin_row_{idx}",
-                    "component": "MaterialRow",
-                    "justify": "spaceBetween",
-                    "align": "center",
-                    "children": [f"bin_lbl_{idx}", f"bin_val_{idx}"],
-                },
-                {
-                    "id": f"bin_lbl_{idx}",
-                    "component": "MaterialText",
-                    "text": label,
-                    "usageHint": "body",
-                },
-                {
-                    "id": f"bin_val_{idx}",
-                    "component": "MaterialText",
-                    "text": f"{pct:.1f}% {status}",
-                    "usageHint": "caption",
-                },
-                {
-                    "id": f"bin_bar_{idx}",
-                    "component": "MaterialProgressBar",
-                    "mode": "determinate",
-                    "value": round(pct, 1),
-                    "color": color,
-                    "ariaLabel": f"{label} at {pct:.1f}%",
-                },
-            ]
+class _Surface:
+    """Tiny flat-component builder for one A2UI v0.9 surface."""
+
+    def __init__(self, surface_id: str) -> None:
+        self.surface_id = surface_id
+        self.components: list[dict[str, Any]] = []
+        self.data: dict[str, Any] = {}
+
+    def add(self, cid: str, component: str, **props: Any) -> str:
+        self.components.append({"id": cid, "component": component, **props})
+        return cid
+
+    def text(self, cid: str, text: str, hint: str = "body", **kw: Any) -> str:
+        return self.add(cid, "MaterialText", text=text, usageHint=hint, **kw)
+
+    def icon(self, cid: str, icon: str, color: str = "primary") -> str:
+        return self.add(cid, "MaterialIcon", icon=icon, color=color)
+
+    def divider(self, cid: str) -> str:
+        return self.add(cid, "MaterialDivider")
+
+    def row(self, cid: str, children: list[str], justify: str = "start", **kw: Any) -> str:
+        kw.setdefault("align", "center")
+        return self.add(cid, "MaterialRow", children=children, justify=justify, **kw)
+
+    def col(self, cid: str, children: list[str], align: str = "stretch", **kw: Any) -> str:
+        return self.add(cid, "MaterialColumn", children=children, align=align, **kw)
+
+    def badge(self, cid: str, text: str, color: str, icon: str = "notifications") -> str:
+        self.icon(f"{cid}_icon", icon, color)
+        return self.add(
+            cid, "MaterialBadge", text=text, color=color, children=[f"{cid}_icon"],
+            overlap=False, size="medium", position="above after",
         )
 
-    components.extend(
-        [
-            {"id": "div_2", "component": "MaterialDivider"},
-            {
-                "id": "actions_row",
-                "component": "MaterialRow",
-                "justify": "start",
-                "align": "center",
-                "children": ["btn_reorder", "btn_analysis"],
-            },
-            {
-                "id": "btn_reorder",
-                "component": "MaterialButton",
-                "label": "Emergency Reorder: Oat Milk",
-                "leadingIcon": "shopping_cart",
-                "appearance": "filled",
-                "color": "primary",
-                "action": {
-                    "event": {
-                        "name": "reorder_oat_milk",
-                        "context": {
-                            "message": (
-                                "Execute expedited PO for 18.8 kg Barista Edition Oat Milk "
-                                "at Downtown Flagship -- PO confirmed"
-                            )
-                        },
-                    }
-                },
-            },
-            {
-                "id": "btn_analysis",
-                "component": "MaterialButton",
-                "label": "View Consumption Analysis",
-                "leadingIcon": "analytics",
-                "appearance": "outlined",
-                "color": "primary",
-                "action": {
-                    "event": {
-                        "name": "view_consumption",
-                        "context": {
-                            "message": "Analyze consumption velocity and stockout forecast for Downtown Flagship"
-                        },
-                    }
-                },
-            },
-        ]
+    def button(
+        self,
+        cid: str,
+        label: str,
+        name: str,
+        prompt: str,
+        *,
+        icon: str | None = None,
+        appearance: str = "filled",
+        color: str = "primary",
+        **context: Any,
+    ) -> str:
+        props: dict[str, Any] = {
+            "label": label,
+            "appearance": appearance,
+            "color": color,
+            "action": _event(name, prompt, **context),
+        }
+        if icon:
+            props["leadingIcon"] = icon
+        return self.add(cid, "MaterialButton", **props)
+
+    def header(self, icon: str, icon_color: str, title: str, subtitle: str, badge: str | None = None,
+               badge_color: str = "primary", extra: list[str] | None = None) -> list[str]:
+        """Add title row + subtitle; return the ids (title row, subtitle)."""
+        self.icon("hdr_icon", icon, icon_color)
+        self.text("title", title, "h3")
+        group = ["hdr_icon", "title"]
+        self.row("title_group", group, "start")
+        if badge is not None:
+            self.badge("hdr_badge", badge, badge_color, "notifications_active" if badge_color == "warn" else "check_circle")
+            self.row("hdr_row", ["title_group", "hdr_badge", *(extra or [])], "spaceBetween")
+        else:
+            self.row("hdr_row", ["title_group", *(extra or [])], "spaceBetween" if extra else "start")
+        self.text("sub_txt", subtitle, "caption")
+        return ["hdr_row", "sub_txt"]
+
+    def card(self, children: list[str], appearance: str = "outlined") -> None:
+        """Define the root MaterialCard (inserted first)."""
+        self.components.insert(
+            0,
+            {"id": "root", "component": "MaterialCard", "appearance": appearance,
+             "align": "stretch", "children": children},
+        )
+
+    def vega(self, cid: str, spec: dict[str, Any], height: int = 240) -> str:
+        key = f"/charts/{cid}"
+        self.data.setdefault("charts", {})[cid] = spec
+        return self.add(cid, "VegaChart", height=height, spec={"path": key})
+
+    def messages(self) -> list[dict[str, Any]]:
+        return assemble_surface(self.surface_id, self.components, self.data)
+
+
+def _event(name: str, prompt: str, **context: Any) -> dict[str, Any]:
+    ctx: dict[str, Any] = {"prompt": prompt}
+    ctx.update(context)
+    return {"event": {"name": name, "context": ctx}}
+
+
+def _status_overall(snap: dict[str, Any]) -> str:
+    if snap["critical"]:
+        return "CRITICAL"
+    if snap["warning"]:
+        return "WARNING"
+    return "OPTIMAL"
+
+
+def _header_style(status: str) -> tuple[str, str]:
+    if status == "CRITICAL":
+        return "warning", "warn"
+    if status == "WARNING":
+        return "info", "accent"
+    return "check_circle", "primary"
+
+
+def _attention_label(n_crit: int, n_low: int) -> str:
+    """One definition for badge/tab: critical <= 15%, low <= 30%."""
+    return f"Alerts ({n_low})"
+
+
+def _fleet_counts(snap: dict[str, Any]) -> str:
+    return (
+        f"{len(snap['stores'])} stores, {len(snap['bins'])} bins - "
+        f"{len(snap['critical'])} critical, {len(snap['warning'])} low"
     )
 
-    return _surface("fleet_inventory", components)
+
+# ---------------------------------------------------------------------------
+# Vega-Lite helpers (real objects in the data model)
+# ---------------------------------------------------------------------------
+def _status_scale(present: set[str] | None = None) -> dict[str, Any]:
+    order = [("CRITICAL", COLOR_CRIT), ("WARNING", COLOR_WARN), ("OPTIMAL", COLOR_OK)]
+    chosen = [(n, c) for n, c in order if present is None or n in present]
+    return {"domain": [n for n, _ in chosen], "range": [c for _, c in chosen]}
 
 
-def build_po_confirmation_card(
-    po_num: str = "PO-CYMBAL-8297",
-    item: str = "Barista Edition Oat Milk",
-    qty: str = "18.8 kg",
-    cost: str = "$347.80",
-    store: str = "Downtown Flagship",
-    supplier: str = "Pacific Dairy Co.",
-) -> list[dict[str, Any]]:
-    """Build Purchase Order Confirmed Card (Card 2)."""
-    components = [
-        {
-            "id": "root",
-            "component": "MaterialCard",
-            "appearance": "outlined",
-            "align": "stretch",
-            "children": ["hdr_row", "sub_txt", "div_1", "po_table", "div_2", "actions_row"],
-        },
-        {
-            "id": "hdr_row",
-            "component": "MaterialRow",
-            "justify": "start",
-            "align": "center",
-            "children": ["hdr_icon", "title"],
-        },
-        {
-            "id": "hdr_icon",
-            "component": "MaterialIcon",
-            "icon": "check_circle",
-            "color": "primary",
-        },
-        {
-            "id": "title",
-            "component": "MaterialText",
-            "text": "Purchase Order Confirmed",
-            "usageHint": "h2",
-        },
-        {
-            "id": "sub_txt",
-            "component": "MaterialText",
-            "text": f"Order {po_num} · Submitted via Expedited Courier",
-            "usageHint": "caption",
-        },
-        {"id": "div_1", "component": "MaterialDivider"},
-        {
-            "id": "po_table",
-            "component": "MaterialTable",
-            "caption": "Purchase Order Summary",
-            "columns": [
-                {"header": "Detail", "field": "detail"},
-                {"header": "Value", "field": "val"},
-            ],
-            "rows": [
-                {"detail": "Item", "val": f"{item} ({qty})"},
-                {"detail": "Total Cost", "val": cost},
-                {"detail": "Destination", "val": store},
-                {"detail": "Supplier", "val": supplier},
-                {"detail": "ETA", "val": "2 Hours (Expedited Courier)"},
-            ],
-        },
-        {"id": "div_2", "component": "MaterialDivider"},
-        {
-            "id": "actions_row",
-            "component": "MaterialRow",
-            "justify": "start",
-            "align": "center",
-            "children": ["btn_track", "btn_notify"],
-        },
-        {
-            "id": "btn_track",
-            "component": "MaterialButton",
-            "label": f"Track Delivery ({po_num})",
-            "leadingIcon": "local_shipping",
-            "appearance": "filled",
-            "color": "primary",
-            "action": {
-                "event": {
-                    "name": "track_delivery",
-                    "context": {"message": f"Track delivery for {po_num}"},
-                }
-            },
-        },
-        {
-            "id": "btn_notify",
-            "component": "MaterialButton",
-            "label": "Notify Store Manager",
-            "leadingIcon": "notifications",
-            "appearance": "outlined",
-            "color": "primary",
-            "action": {
-                "event": {
-                    "name": "notify_manager",
-                    "context": {
-                        "message": f"Notify store manager Sarah Chen that {po_num} delivery is confirmed"
+def _level_bar_spec(title: str, rows: list[dict[str, Any]], height: int) -> dict[str, Any]:
+    """Layered horizontal bars (level %) with dashed 15% critical + 30% low rules."""
+    return {
+        "$schema": SCHEMA_VEGA,
+        "title": title,
+        "height": height,
+        "data": {"values": rows},
+        "layer": [
+            {
+                "mark": {"type": "bar", "cornerRadiusEnd": 3, "tooltip": True},
+                "encoding": {
+                    "y": {"field": "bin", "type": "nominal", "sort": {"field": "percent"}, "title": None},
+                    "x": {
+                        "field": "percent",
+                        "type": "quantitative",
+                        "scale": {"domain": [0, 100]},
+                        "title": "Fill level (%)",
                     },
-                }
+                    "color": {
+                        "field": "status",
+                        "type": "nominal",
+                        "scale": _status_scale({r["status"] for r in rows}),
+                        "legend": {"orient": "bottom", "title": None},
+                    },
+                },
             },
-        },
+            {
+                "mark": {"type": "text", "align": "left", "dx": 4, "fontSize": 11},
+                "encoding": {
+                    "y": {"field": "bin", "type": "nominal", "sort": {"field": "percent"}},
+                    "x": {"field": "percent", "type": "quantitative"},
+                    "text": {"field": "percent", "type": "quantitative", "format": ".0f"},
+                },
+            },
+            {
+                "mark": {"type": "rule", "strokeDash": [6, 4], "color": COLOR_CRIT, "strokeWidth": 2},
+                "encoding": {"x": {"datum": 15}},
+            },
+            {
+                "mark": {"type": "rule", "strokeDash": [2, 3], "color": COLOR_WARN, "strokeWidth": 1.5},
+                "encoding": {"x": {"datum": 30}},
+            },
+        ],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Card: fleet inventory
+# ---------------------------------------------------------------------------
+def _store_word(name: str) -> str:
+    """'Downtown Flagship' -> 'Downtown' (short store tag for tight tiles)."""
+    return name.split(" ")[0]
+
+
+def _bin_tile(s: _Surface, idx: int, b: dict[str, Any]) -> str:
+    sid = f"tile_{idx}"
+    s.data.setdefault("gauges", {})[str(idx)] = b["level"]
+    s.text(f"{sid}_name", f"{_compact_item(b['item_name'])} - {_store_word(b['store'])}", "caption")
+    s.add(
+        f"{sid}_gauge",
+        "MaterialProgressSpinner",
+        mode="determinate",
+        value={"path": f"/gauges/{idx}"},
+        diameter=56,
+        color=STATUS_UI_COLOR[b["status"]],
+        ariaLabel=f"{b['item_name']} at {b['level']:.1f} percent",
+    )
+    s.text(f"{sid}_pct", f"{b['level']:.1f}% {STATUS_WORD[b['status']]}", "subtitle2")
+    s.button(
+        f"{sid}_btn", "Reorder", f"reorder_form_{b['store_id']}_{b['item_key']}",
+        f"Open the reorder form for {b['item_name']} at {b['store']}", appearance="outlined",
+    )
+    s.col(f"{sid}_col", [f"{sid}_name", f"{sid}_gauge", f"{sid}_pct", f"{sid}_btn"], "center")
+    s.add(f"{sid}", "MaterialCard", appearance="outlined", children=[f"{sid}_col"])
+    return sid
+
+
+def _item_rows(snap: dict[str, Any], store: dict[str, Any] | None, categories: set[str]) -> list[dict[str, Any]]:
+    """Rows for the Beans / Milk tabs: per item (fleet) or per bin (single store)."""
+    rows: list[dict[str, Any]] = []
+    if store:
+        for b in store["bins"]:
+            if b["category"] in categories:
+                rows.append(
+                    {
+                        "name": b["item_name"],
+                        "level": b["level"],
+                        "status": b["status"],
+                        "caption": f"{b['kg']:.1f} of {b['max_kg']:.0f} kg - about {min(b['hours_left'], 99):.1f} h left",
+                        "store_id": b["store_id"],
+                        "item_key": b["item_key"],
+                    }
+                )
+        return sorted(rows, key=lambda r: r["level"])
+    keys: dict[str, list[dict[str, Any]]] = {}
+    for b in snap["bins"]:
+        if b["category"] in categories:
+            keys.setdefault(b["item_key"], []).append(b)
+    for item_key, group in keys.items():
+        low = min(group, key=lambda b: b["level"])
+        round(sum(b["level"] for b in group) / len(group), 1)
+        rows.append(
+            {
+                "name": low["item_name"],
+                "level": low["level"],
+                "status": low["status"],
+                "caption": f"Lowest of {len(group)} stores: {low['store']}",
+                "store_id": low["store_id"],
+                "item_key": item_key,
+            }
+        )
+    return sorted(rows, key=lambda r: r["level"])
+
+
+def _rows_tab(s: _Surface, prefix: str, rows: list[dict[str, Any]], empty: str) -> str:
+    ids: list[str] = []
+    if not rows:
+        s.text(f"{prefix}_empty", empty, "body")
+        ids.append(f"{prefix}_empty")
+    for i, r in enumerate(rows):
+        pid = f"{prefix}_{i}"
+        s.text(f"{pid}_name", _short(r["name"], 30), "body")
+        s.text(f"{pid}_pct", f"{r['level']:.1f}%", "subtitle2")
+        s.row(f"{pid}_head", [f"{pid}_name", f"{pid}_pct"], "spaceBetween")
+        s.add(
+            f"{pid}_bar",
+            "MaterialProgressBar",
+            mode="determinate",
+            value=r["level"],
+            color=STATUS_UI_COLOR[r["status"]],
+            ariaLabel=f"{r['name']} {r['level']:.1f} percent",
+        )
+        s.text(f"{pid}_cap", r["caption"], "caption")
+        s.col(f"{pid}", [f"{pid}_head", f"{pid}_bar", f"{pid}_cap"])
+        ids.append(pid)
+    return s.col(prefix, ids)
+
+
+def build_fleet_inventory_card(
+    store: str | None = None, tab: str = "critical"
+) -> list[dict[str, Any]]:
+    """Fleet inventory: KPIs, circular gauges, tabs (Critical/Beans/Milk/By Store)."""
+    snap = build_snapshot()
+    scope = find_store(snap, store) if store and store != "all" else None
+    bins = scope["bins"] if scope else snap["bins"]
+    low = sorted((b for b in bins if b["status"] != "OPTIMAL"), key=lambda b: b["level"])
+    crit = [b for b in low if b["status"] == "CRITICAL"]
+    status = "CRITICAL" if crit else ("WARNING" if low else "OPTIMAL")
+    icon, icon_color = _header_style(status)
+    scope_name = scope["label"] if scope else "Fleet"
+    s = _Surface("fleet_inventory")
+    if status == "OPTIMAL":
+        subtitle = f"All {len(bins)} bins above 30% - nothing needs action."
+    else:
+        subtitle = (
+            f"{len(crit)} critical, {len(low) - len(crit)} low of "
+            f"{len(bins)} bins. Lowest: {low[0]['item_name']} at {low[0]['store']} "
+            f"({low[0]['level']:.1f}%)."
+        )
+    s.data["menuChoice"] = ""
+    s.add(
+        "fleet_menu",
+        "MaterialMenu",
+        icon="more_vert",
+        ariaLabel="Filter by store or open another view",
+        value={"path": "/menuChoice"},
+        options=[
+            {"label": "All stores", "value": "store:all"},
+            *[{"label": _short(st["name"], 26), "value": f"store:{st['store_id']}"} for st in snap["stores"]],
+            {"label": "Command Center", "value": "cockpit"},
+            {"label": "Spend vs budget", "value": "budget"},
+            {"label": "Equipment scan", "value": "diagnostics"},
+            {"label": "Stock chart", "value": "chart"},
+            {"label": "What can you do?", "value": "help"},
+        ],
+        action=_event("fleet_menu", "Open another fleet view", choice={"path": "/menuChoice"}),
+    )
+    s.header(
+        icon, icon_color, f"{scope_name} Inventory",
+        subtitle,
+        badge=str(len(low)) if low else "OK",
+        badge_color="warn" if crit else ("accent" if low else "primary"),
+        extra=["fleet_menu"],
+    )
+
+    # KPI strip
+    healthy = len(bins) - len(low)
+    kpis = [
+        ("crit", str(len(crit)), "Critical" if crit else "Urgent"),
+        ("low", str(len(low) - len(crit)), "Low"),
+        ("ok", f"{healthy}/{len(bins)}", "Healthy bins"),
     ]
-    return _surface("po_confirmation", components)
+    kpi_ids = []
+    for key, val, label in kpis:
+        s.text(f"kpi_{key}_v", val, "h3")
+        s.text(f"kpi_{key}_l", label, "caption")
+        s.col(f"kpi_{key}", [f"kpi_{key}_v", f"kpi_{key}_l"], "center")
+        kpi_ids.append(f"kpi_{key}")
+    s.row("kpi_row", kpi_ids, "spaceAround")
+
+    s.data["storeFilter"] = scope["store_id"] if scope else "all"
+
+    # Tabs
+    s.data["activeTab"] = _TAB_INDEX.get(tab, 0)
+    if low:
+        tiles = [_bin_tile(s, i, b) for i, b in enumerate(low[:4])]
+        s.add("low_grid", "MaterialGridList", cols=2, rowHeight="236px", children=tiles)
+        tab_low = "low_grid"
+    else:
+        s.icon("ok_icon", "check_circle", "primary")
+        s.text("ok_txt", f"All {len(bins)} bins are above 30%. Nothing is running low right now.", "body")
+        s.row("ok_row", ["ok_icon", "ok_txt"], "start")
+        tab_low = "ok_row"
+    s.data.setdefault("gauges", {})
+    beans = _rows_tab(s, "beans", _item_rows(snap, scope, {"beans"}), "No bean bins reported.")
+    milk = _rows_tab(s, "milk", _item_rows(snap, scope, {"milk"}), "No milk bins reported.")
+    if scope:
+        store_rows = [
+            {
+                "name": b["item_name"], "level": b["level"], "status": b["status"],
+                "caption": f"{CATEGORY_LABELS.get(b['category'], b['category'])} - {b['temp_c']:.1f} C",
+            }
+            for b in sorted(scope["bins"], key=lambda b: b["level"])
+        ]
+    else:
+        store_rows = [
+            {
+                "name": st["name"], "level": st["min_level"], "status": st["status"],
+                "caption": (
+                    f"Lowest bin {lowest_bin(st)['item_name']} - MTD "
+                    f"{money0(st['mtd'])} of {money0(st['budget'])}"
+                ),
+            }
+            for st in snap["stores"]
+        ]
+    by_store = _rows_tab(s, "stores", store_rows, "No stores reported.")
+    n_low = len(low)
+    s.add(
+        "tabs",
+        "MaterialTabs",
+        ariaLabel="Inventory views",
+        activeTab={"path": "/activeTab"},
+        tabs=[
+            {"label": _attention_label(len(crit), n_low), "content": tab_low},
+            {"label": "Beans", "content": beans},
+            {"label": "Milk", "content": milk},
+            {"label": "Stores", "content": by_store},
+        ],
+    )
+
+    # Actions (max two; everything else lives in the header menu)
+    s.divider("div_actions")
+    target = low[0] if low else None
+    if target:
+        s.button(
+            "btn_primary", f"Reorder {_compact_item(target['item_name'])}",
+            f"reorder_form_{target['store_id']}_{target['item_key']}",
+            f"Open the reorder form for {target['item_name']} at {target['store']}",
+            icon="shopping_cart",
+        )
+        s.button(
+            "btn_analyze", "Burn rate",
+            f"analyze_{target['store_id']}_{target['item_key']}",
+            f"Analyze consumption for {target['item_name']} at {target['store']}",
+            icon="trending_down", appearance="outlined",
+        )
+        s.row("actions_a", ["btn_primary", "btn_analyze"], "start")
+    else:
+        s.button("btn_primary", "Open Command Center", "open_canvas_fleet",
+                 "Open the full fleet command center", icon="space_dashboard")
+        s.row("actions_a", ["btn_primary"], "start")
+    s.card(["hdr_row", "sub_txt", "kpi_row", "tabs", "div_actions", "actions_a"])
+    return s.messages()
 
 
+# ---------------------------------------------------------------------------
+# Card: visual chart
+# ---------------------------------------------------------------------------
+def build_visual_chart_card(store: str | None = "Downtown Flagship") -> list[dict[str, Any]]:
+    """Layered bar chart of fill levels with dashed 15% critical rule."""
+    snap = build_snapshot()
+    scope = find_store(snap, store) if store and store != "all" else None
+    s = _Surface("visual_chart")
+    grouped = False
+    if scope is None:
+        grouped = True
+        rows = []
+        for st in snap["stores"]:
+            for cat, label in (("beans", "Beans"), ("milk", "Milk")):
+                cat_bins = [b for b in st["bins"] if b["category"] == cat]
+                if cat_bins:
+                    low_bin = min(cat_bins, key=lambda b: b["level"])
+                    rows.append({"store": _store_word(st["name"]), "kind": label, "percent": low_bin["level"],
+                                 "item": low_bin["item_name"], "label": f"{low_bin['level']:.0f}"})
+    if grouped:
+        spec = {
+            "$schema": SCHEMA_VEGA,
+            "title": "Lowest beans and milk level by store (%)",
+            "data": {"values": rows},
+            "layer": [
+                {
+                    "mark": {"type": "bar", "cornerRadiusEnd": 3, "tooltip": True},
+                    "encoding": {
+                        "x": {"field": "store", "type": "nominal", "title": None, "axis": {"labelAngle": 0}},
+                        "xOffset": {"field": "kind"},
+                        "y": {"field": "percent", "type": "quantitative", "scale": {"domain": [0, 100]}, "title": "Level (%)"},
+                        "color": {"field": "kind", "type": "nominal",
+                                  "scale": {"domain": ["Beans", "Milk"], "range": ["#8D6E63", "#4285F4"]},
+                                  "legend": {"orient": "bottom", "title": None}},
+                    },
+                },
+                {
+                    "mark": {"type": "rule", "strokeDash": [6, 4], "color": COLOR_CRIT, "strokeWidth": 2},
+                    "encoding": {"y": {"datum": 15}},
+                },
+                {
+                    "mark": {"type": "rule", "strokeDash": [2, 3], "color": COLOR_WARN, "strokeWidth": 1.5},
+                    "encoding": {"y": {"datum": 30}},
+                },
+            ],
+        }
+        title = "Lowest beans and milk level by store (%)"
+        bins = snap["bins"]
+    elif scope:
+        rows = [
+            {"bin": _short(b["item_name"], 28), "percent": b["level"], "status": b["status"]}
+            for b in scope["bins"]
+        ]
+        title = f"{scope['name']} - fill levels"
+        bins = scope["bins"]
+    low = sorted((b for b in bins if b["status"] != "OPTIMAL"), key=lambda b: b["level"])
+    status = "CRITICAL" if any(b["status"] == "CRITICAL" for b in low) else ("WARNING" if low else "OPTIMAL")
+    icon, color = _header_style(status)
+    sub = (
+        f"{len(low)} of {len(bins)} bins at or below 30%. Lowest: {low[0]['item_name']} "
+        f"at {low[0]['store']} ({low[0]['level']:.1f}%)."
+        if low
+        else f"All {len(bins)} bins are above 30%. Nothing is near the 15% reorder line."
+    )
+    s.header(icon, color, "Stock Level Chart", sub)
+    if grouped:
+        s.vega("level_chart", spec, height=260)
+    else:
+        s.vega("level_chart", _level_bar_spec(title, rows, max(180, 30 * len(rows))), height=max(220, 34 * len(rows)))
+    s.text("legend_txt", "Red dashed line = 15% (reorder now), dotted amber line = 30% (running low).", "caption")
+    s.divider("div_actions")
+    if low:
+        t = low[0]
+        s.button("btn_primary", f"Reorder {_compact_item(t['item_name'])}",
+                 f"reorder_form_{t['store_id']}_{t['item_key']}",
+                 f"Open the reorder form for {t['item_name']} at {t['store']}", icon="shopping_cart")
+    else:
+        s.button("btn_primary", "Open Command Center", "open_canvas_fleet",
+                 "Open the full fleet command center", icon="space_dashboard")
+    s.button("btn_fleet", "Fleet inventory", "view_fleet", "Show fleet inventory", icon="inventory_2",
+             appearance="outlined")
+    s.row("actions_row", ["btn_primary", "btn_fleet"], "start")
+    s.card(["hdr_row", "sub_txt", "level_chart", "legend_txt", "div_actions", "actions_row"])
+    return s.messages()
+
+
+# ---------------------------------------------------------------------------
+# Card: consumption analysis (depletion forecast)
+# ---------------------------------------------------------------------------
 def build_consumption_analysis_card(
     store: str = "Downtown Flagship",
     item: str = "Barista Edition Oat Milk",
 ) -> list[dict[str, Any]]:
-    """Build Consumption Velocity & Stockout Forecast Card (Card 3) with VegaChart."""
-    vega_spec = {
-        "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
-        "title": f"{store} — Hours Until Stockout",
-        "data": {
-            "values": [
-                {"item": "Barista Oat Milk", "hours": 1.1, "tier": "Critical"},
-                {"item": "Signature Espresso", "hours": 1.8, "tier": "Critical"},
-                {"item": "Organic Dark Roast", "hours": 3.4, "tier": "Warning"},
-            ]
-        },
-        "mark": {"type": "bar", "cornerRadiusEnd": 4},
-        "encoding": {
-            "y": {"field": "item", "type": "nominal", "sort": "x", "title": None},
-            "x": {"field": "hours", "type": "quantitative", "title": "Hours Remaining"},
-            "color": {
-                "field": "tier",
-                "type": "nominal",
-                "scale": {
-                    "domain": ["Critical", "Warning"],
-                    "range": ["#d93025", "#f9ab00"],
+    """Depletion forecast (24h) VegaChart + burn-rate table from live bin data."""
+    snap = build_snapshot()
+    fleet_mode = (store or "").lower() in ("all", "fleet", "")
+    st = None if fleet_mode else (find_store(snap, store) or snap["stores"][0])
+    pool = snap["bins"] if fleet_mode else st["bins"]
+    focus = None
+    if item and not _is_generic(item):
+        scope_stores = snap["stores"] if fleet_mode else [st]
+        matches = [b for x in scope_stores for b in [find_bin(x, item)] if b]
+        focus = min(matches, key=lambda b: b["level"]) if matches else None
+    if focus is None:
+        focus = min(pool, key=lambda b: b["hours_left"])
+    ranked = sorted(pool, key=lambda b: b["hours_left"])
+    chosen = [focus, *[b for b in ranked if b is not focus][:2]]
+    horizon = 24
+    series = []
+
+    def _label(b: dict[str, Any]) -> str:
+        base = _compact_item(b["item_name"])
+        return f"{base} - {_store_word(b['store'])}" if fleet_mode else base
+
+    for b in chosen:
+        for h in range(0, horizon + 1, 1):
+            pct = max(0.0, (b["kg"] - b["rate_kg_h"] * h) / b["max_kg"] * 100.0)
+            series.append({"hour": h, "percent": round(pct, 1), "item": _label(b)})
+    spec = {
+        "$schema": SCHEMA_VEGA,
+        "title": "Fleet - 24h forecast" if fleet_mode else f"{_short(st['name'], 22)} - 24h forecast",
+        "data": {"values": series},
+        "layer": [
+            {
+                "mark": {"type": "line", "strokeWidth": 3, "tooltip": True},
+                "encoding": {
+                    "x": {"field": "hour", "type": "quantitative", "title": "Hours from now",
+                          "scale": {"domain": [0, horizon]}},
+                    "y": {"field": "percent", "type": "quantitative", "title": "Level (%)",
+                          "scale": {"domain": [0, 100]}},
+                    "color": {"field": "item", "type": "nominal", "legend": {"orient": "bottom", "title": None}},
                 },
-                "legend": None,
             },
-        },
+            {
+                "mark": {"type": "rule", "strokeDash": [6, 4], "color": COLOR_CRIT, "strokeWidth": 2},
+                "encoding": {"y": {"datum": 15}},
+            },
+        ],
     }
-
-    components = [
+    hours = focus["hours_left"]
+    status = focus["status"]
+    icon, color = _header_style(status)
+    low_line_h = max(0.0, (focus["kg"] - 0.3 * focus["max_kg"]) / focus["rate_kg_h"]) if focus["rate_kg_h"] > 0 else 999.0
+    reorder_by = low_line_h - EXPEDITED_LEAD_HOURS
+    s = _Surface("consumption_analysis")
+    scope_label = st["label"] if st else focus["store"]
+    sub = (
+        f"{focus['item_name']} at {scope_label}: {focus['level']:.1f}% ({focus['kg']:.1f} kg), burning "
+        f"{focus['rate_kg_h']:.1f} kg/h - about {min(hours, 99):.1f} h until empty."
+    )
+    s.header(icon, color, "Consumption Analysis", sub)
+    s.vega("depletion_chart", spec, height=240)
+    s.text("chart_note", "Red dashed line = 15% reorder line.", "caption")
+    rows = [
         {
-            "id": "root",
-            "component": "MaterialCard",
-            "appearance": "outlined",
-            "align": "stretch",
-            "children": [
-                "hdr_row",
-                "sub_txt",
-                "div_1",
-                "velocity_chart",
-                "metrics_table",
-                "div_2",
-                "btn_po",
-            ],
-        },
-        {
-            "id": "hdr_row",
-            "component": "MaterialRow",
-            "justify": "start",
-            "align": "center",
-            "children": ["hdr_icon", "title"],
-        },
-        {
-            "id": "hdr_icon",
-            "component": "MaterialIcon",
-            "icon": "trending_down",
-            "color": "warn",
-        },
-        {
-            "id": "title",
-            "component": "MaterialText",
-            "text": "Consumption Velocity Analysis",
-            "usageHint": "h2",
-        },
-        {
-            "id": "sub_txt",
-            "component": "MaterialText",
-            "text": f"{store} — Peak Demand Burn-Rate Alert",
-            "usageHint": "caption",
-        },
-        {"id": "div_1", "component": "MaterialDivider"},
-        {
-            "id": "velocity_chart",
-            "component": "VegaChart",
-            "spec": json.dumps(vega_spec),
-            "height": 190,
-        },
-        {
-            "id": "metrics_table",
-            "component": "MaterialTable",
-            "columns": [
-                {"header": "Item", "field": "item"},
-                {"header": "Burn Rate", "field": "rate"},
-                {"header": "Stockout ETA", "field": "eta"},
-            ],
-            "rows": [
-                {"item": item, "rate": "4.2 L/hr", "eta": "1.1 hrs CRITICAL"},
-                {"item": "Signature Espresso", "rate": "3.1 kg/hr", "eta": "1.8 hrs CRITICAL"},
-                {"item": "Organic Dark Roast", "rate": "2.4 kg/hr", "eta": "3.4 hrs WARNING"},
-            ],
-        },
-        {"id": "div_2", "component": "MaterialDivider"},
-        {
-            "id": "btn_po",
-            "component": "MaterialButton",
-            "label": "Execute Expedited Reorder (18.8 kg)",
-            "leadingIcon": "bolt",
-            "appearance": "filled",
-            "color": "primary",
-            "action": {
-                "event": {
-                    "name": "execute_po",
-                    "context": {
-                        "message": f"Execute expedited PO for 18.8 kg {item} at {store} -- PO confirmed"
-                    },
-                }
-            },
-        },
+            "item": _label(b),
+            "level": f"{b['level']:.1f}%",
+            "burn": f"{b['rate_kg_h']:.1f} kg/h",
+            "left": f"{b['hours_left']:.1f} h" if b["hours_left"] < 99 else ">99 h",
+        }
+        for b in ranked[:3]
     ]
-    return _surface("consumption_analysis", components)
+    s.add(
+        "burn_table",
+        "MaterialTable",
+        caption=f"Burn rates - {st['name'] if st else 'fleet'} (shortest runway first)",
+        columns=[
+            {"header": "Item", "field": "item"}, {"header": "Level", "field": "level"},
+            {"header": "Runway", "field": "left"},
+        ],
+        rows=rows,
+    )
+    need = max(1.0, round(focus["max_kg"] - focus["kg"], 1))
+    if focus["status"] != "OPTIMAL":
+        rec = f"Recommendation: reorder about {need:.1f} kg now (expedited lead time {EXPEDITED_LEAD_HOURS:.0f} h)."
+    elif reorder_by <= 8:
+        rec = (
+            f"Recommendation: place an expedited order within about {max(reorder_by, 0.0):.1f} h "
+            f"to stay above the low-stock line (lead time {EXPEDITED_LEAD_HOURS:.0f} h)."
+        )
+    else:
+        rec = "Recommendation: no action needed now - stock covers the next shift."
+    s.text("rec_txt", rec, "body")
+    s.divider("div_actions")
+    if focus["status"] != "OPTIMAL" or reorder_by <= 8:
+        s.button("btn_primary", f"Reorder {_compact_item(focus['item_name'])}", f"reorder_form_{focus['store_id']}_{focus['item_key']}",
+                 f"Open the reorder form for {focus['item_name']} at {focus['store']}", icon="shopping_cart")
+    else:
+        s.button("btn_primary", "Open Command Center", "open_canvas_fleet",
+                 "Open the full fleet command center", icon="space_dashboard")
+    s.button("btn_chart", "Stock chart", f"chart_{st['store_id'] if st else 'all'}", f"Show stock chart for {st['name'] if st else 'the fleet'}",
+             icon="bar_chart", appearance="outlined")
+    s.row("actions_row", ["btn_primary", "btn_chart"], "start")
+    s.card(["hdr_row", "sub_txt", "depletion_chart", "chart_note", "burn_table", "rec_txt", "div_actions", "actions_row"])
+    return s.messages()
 
 
-def build_notification_confirmed_card(
-    store: str = "Downtown Flagship",
-    manager: str = "Sarah Chen",
-    po_num: str = "PO-CYMBAL-8297",
-    items_flagged: str = "Barista Oat Milk (6.2%), Espresso Blend (14.7%)",
-    eta: str = "2 hours",
+# ---------------------------------------------------------------------------
+# Card: budget vs spend
+# ---------------------------------------------------------------------------
+def build_budget_spend_card() -> list[dict[str, Any]]:
+    """MTD spend vs monthly budget for each store, straight from the stores table."""
+    snap = build_snapshot()
+    stores = snap["stores"]
+    total_b, total_m = snap["budget_total"], snap["mtd_total"]
+    pct = round(100.0 * total_m / total_b, 1) if total_b else 0.0
+    over = [st for st in stores if st["pct_used"] >= 80.0]
+    status = "WARNING" if over else "OPTIMAL"
+    icon, color = _header_style(status)
+    s = _Surface("budget_spend")
+    if over:
+        sub = (
+            f"Fleet MTD {money0(total_m)} of {money0(total_b)} ({pct:.0f}%). "
+            f"{over[0]['name']} is at {over[0]['pct_used']:.0f}% of budget."
+        )
+    else:
+        sub = f"Fleet MTD {money0(total_m)} of {money0(total_b)} budget ({pct:.0f}%). All stores within budget."
+    s.header(icon, color, "Spend vs Budget", sub)
+    values = []
+    for st in stores:
+        values.append({"store": _short(st["name"], 24), "budget": st["budget"], "mtd": st["mtd"],
+                       "label": f"{st['pct_used']:.0f}%",
+                       "state": "over" if st["pct_used"] > 100 else ("near" if st["pct_used"] >= 80 else "ok")})
+    spec = {
+        "$schema": SCHEMA_VEGA,
+        "title": "MTD spend vs budget (USD)",
+        "data": {"values": values},
+        "encoding": {"y": {"field": "store", "type": "nominal", "title": None, "sort": "-x"}},
+        "layer": [
+            {
+                "mark": {"type": "bar", "color": COLOR_TRACK, "opacity": 0.35, "cornerRadiusEnd": 3},
+                "encoding": {"x": {"field": "budget", "type": "quantitative", "title": "USD"}},
+            },
+            {
+                "mark": {"type": "bar", "cornerRadiusEnd": 3, "size": 14, "tooltip": True},
+                "encoding": {
+                    "x": {"field": "mtd", "type": "quantitative"},
+                    "color": {"field": "state", "type": "nominal", "legend": None,
+                              "scale": {"domain": ["over", "near", "ok"], "range": [COLOR_CRIT, COLOR_WARN, COLOR_OK]}},
+                },
+            },
+            {
+                "mark": {"type": "text", "align": "left", "dx": 4, "fontSize": 11},
+                "encoding": {
+                    "x": {"field": "mtd", "type": "quantitative"},
+                    "text": {"field": "label", "type": "nominal"},
+                },
+            },
+        ],
+    }
+    s.vega("spend_chart", spec, height=230)
+    s.text("legend_txt", "Grey = monthly budget, colored bar = spend to date (amber from 80%, red over 100%), label = % used.", "caption")
+    rows = [
+        {
+            "store": st["name"], "mtd": money0(st["mtd"]), "budget": money0(st["budget"]),
+            "used": f"{st['pct_used']:.0f}%", "left": money0(st["remaining"]),
+        }
+        for st in stores
+    ]
+    rows.append({"store": "Fleet total", "mtd": money0(total_m), "budget": money0(total_b),
+                 "used": f"{pct:.0f}%", "left": money0(total_b - total_m)})
+    s.add(
+        "spend_table",
+        "MaterialTable",
+        caption="Spend by store",
+        columns=[
+            {"header": "Store", "field": "store"}, {"header": "MTD", "field": "mtd"},
+            {"header": "Budget", "field": "budget"}, {"header": "Used", "field": "used"},
+            {"header": "Left", "field": "left"},
+        ],
+        rows=rows,
+    )
+    s.divider("div_actions")
+    s.button("btn_fleet", "Fleet inventory", "view_fleet", "Show fleet inventory", icon="inventory_2")
+    s.button("btn_cockpit", "Command Center", "open_canvas_fleet", "Open the full fleet command center",
+             icon="space_dashboard", appearance="outlined")
+    s.row("actions_row", ["btn_fleet", "btn_cockpit"], "start")
+    s.card(["hdr_row", "sub_txt", "spend_chart", "legend_txt", "spend_table", "div_actions", "actions_row"])
+    return s.messages()
+
+
+# ---------------------------------------------------------------------------
+# Card: reorder form
+# ---------------------------------------------------------------------------
+def build_reorder_form_card(
+    store: str | None = None,
+    item: str | None = None,
+    qty: float | None = None,
+    expedited: bool | None = None,
 ) -> list[dict[str, Any]]:
-    """Build Store Manager Notified Confirmation Card (Card 4)."""
-    components = [
-        {
-            "id": "root",
-            "component": "MaterialCard",
-            "appearance": "outlined",
-            "align": "stretch",
-            "children": ["hdr_row", "sub_txt", "div_1", "notif_table", "div_2", "btn_fleet"],
-        },
-        {
-            "id": "hdr_row",
-            "component": "MaterialRow",
-            "justify": "start",
-            "align": "center",
-            "children": ["hdr_icon", "title"],
-        },
-        {
-            "id": "hdr_icon",
-            "component": "MaterialIcon",
-            "icon": "mark_email_read",
-            "color": "primary",
-        },
-        {
-            "id": "title",
-            "component": "MaterialText",
-            "text": "Store Manager Notified",
-            "usageHint": "h2",
-        },
-        {
-            "id": "sub_txt",
-            "component": "MaterialText",
-            "text": f"High-Priority Dispatch Alert Sent to {manager}",
-            "usageHint": "caption",
-        },
-        {"id": "div_1", "component": "MaterialDivider"},
-        {
-            "id": "notif_table",
-            "component": "MaterialTable",
-            "columns": [
-                {"header": "Field", "field": "k"},
-                {"header": "Details", "field": "v"},
-            ],
-            "rows": [
-                {"k": "Recipient", "v": f"{manager} ({store})"},
-                {"k": "Channel", "v": "SMS + Mobile Push + Store Dashboard"},
-                {"k": "Purchase Order", "v": po_num},
-                {"k": "Flagged Items", "v": items_flagged},
-                {"k": "Delivery ETA", "v": eta},
-            ],
-        },
-        {"id": "div_2", "component": "MaterialDivider"},
-        {
-            "id": "btn_fleet",
-            "component": "MaterialButton",
-            "label": "Back to Fleet Status",
-            "leadingIcon": "dashboard",
-            "appearance": "outlined",
-            "color": "primary",
-            "action": {
-                "event": {
-                    "name": "back_to_fleet",
-                    "context": {"message": "Check current fleet inventory telemetry across all stores"},
-                }
-            },
-        },
-    ]
-    return _surface("notification_confirmed", components)
+    """Interactive PO form (MaterialSelect + Slider + SlideToggle + submit)."""
+    snap = build_snapshot()
+    st = find_store(snap, store) if store else None
+    if st is None:
+        if store and store != "all" and not _is_generic(store):
+            return build_store_not_found_card(store)
+        low = snap["low"][0] if snap["low"] else None
+        st = next((x for x in snap["stores"] if low and x["store_id"] == low["store_id"]), snap["stores"][0])
+    b = find_bin(st, item) if item else None
+    if b is None:
+        b = lowest_bin(st)
+    default_qty = qty if qty and qty > 0 else max(1.0, round((b["max_kg"] - b["kg"]) * 2) / 2)
+    default_qty = round(min(default_qty, b["max_kg"]) * 2) / 2 or 1.0
+    default_exp = bool(expedited) if expedited is not None else b["status"] != "OPTIMAL"
+    s = _Surface("reorder_form")
+    s.data["form"] = {"item": b["item_key"], "qty": default_qty, "expedited": default_exp}
+    status = b["status"]
+    icon, color = _header_style(status)
+    s.header(
+        icon if status != "OPTIMAL" else "shopping_cart",
+        color,
+        f"Reorder - {st['label']}",
+        f"{b['item_name']} is at {b['level']:.1f}% ({b['kg']:.1f} of {b['max_kg']:.0f} kg). "
+        f"Runs out in about {min(b['hours_left'], 99):.1f} h.",
+    )
+    s.add(
+        "item_select", "MaterialSelect", label="Item", ariaLabel="Item to reorder",
+        value={"path": "/form/item"},
+        options=[
+            {"label": f"{_short(x['item_name'], 30)} ({x['level']:.1f}%)", "value": x["item_key"]}
+            for x in sorted(st["bins"], key=lambda x: x["level"])
+        ],
+    )
+    s.text("qty_label", f"Quantity (kg) - suggested {default_qty:.1f} kg to refill", "body")
+    s.add("qty_slider", "MaterialSlider", min=1, max=b["max_kg"], step=0.5,
+          value={"path": "/form/qty"}, color="primary", ariaLabel="Quantity in kilograms")
+    s.add("exp_toggle", "MaterialSlideToggle", label="Expedited delivery (about 2 hours)",
+          checked={"path": "/form/expedited"}, color="primary")
+    est = round(default_qty * b["price"], 2)
+    s.text("est_txt", f"Estimated total at the suggested quantity: {money(est)} ({money(b['price'])} per kg, {_short(b['supplier'], 34)})", "body")
+    s.divider("div_actions")
+    s.button(
+        "btn_submit", "Place order", f"submit_po_{st['store_id']}_{b['item_key']}",
+        f"Place purchase order for {b['item_name']} at {st['name']}", icon="shopping_cart",
+        store=st["store_id"], item={"path": "/form/item"}, qty={"path": "/form/qty"},
+        expedited={"path": "/form/expedited"},
+    )
+    s.button("btn_cancel", "Cancel", "view_fleet", "Show fleet inventory", appearance="outlined")
+    s.row("actions_row", ["btn_submit", "btn_cancel"], "start")
+    s.card(["hdr_row", "sub_txt", "item_select", "qty_label", "qty_slider", "exp_toggle", "est_txt",
+            "div_actions", "actions_row"])
+    return s.messages()
+
+
+# ---------------------------------------------------------------------------
+# Cards backed by purchase orders
+# ---------------------------------------------------------------------------
+def _find_po(snap: dict[str, Any], po_num: str | None) -> dict[str, Any] | None:
+    pos = snap["pos"]
+    if po_num:
+        for po in pos:
+            if po["po_number"] == po_num:
+                return po
+        return None
+    return pos[0] if pos else None
+
+
+def _store_name_for(snap: dict[str, Any], store_id: str) -> str:
+    st = find_store(snap, store_id)
+    return st["name"] if st else store_id
+
+
+def _no_po_card(surface_id: str, title: str, snap: dict[str, Any], po_num: str | None) -> list[dict[str, Any]]:
+    s = _Surface(surface_id)
+    sub = (
+        f"No purchase order {po_num} exists in the system."
+        if po_num
+        else (
+            "No open deliveries right now - no purchase orders have been placed yet."
+            if surface_id == "delivery_tracking"
+            else "No purchase orders have been placed yet."
+        )
+    )
+    s.header("info", "accent", title, _short(sub, 120))
+    s.text("hint_txt", "Open the reorder form to place one for any low bin.", "body")
+    s.divider("div_actions")
+    target = snap["low"][0] if snap["low"] else lowest_bin(snap["stores"][0])
+    s.button("btn_primary", "Reorder form", f"reorder_form_{target['store_id']}_{target['item_key']}",
+             f"Open the reorder form for {target['item_name']} at {target['store']}", icon="shopping_cart")
+    s.button("btn_fleet", "Fleet inventory", "view_fleet", "Show fleet inventory", appearance="outlined")
+    s.row("actions_row", ["btn_primary", "btn_fleet"], "start")
+    s.card(["hdr_row", "sub_txt", "hint_txt", "div_actions", "actions_row"])
+    return s.messages()
+
+
+def build_po_confirmation_card(
+    po_num: str | None = None,
+    item: str | None = None,
+    qty: str | None = None,
+    cost: str | None = None,
+    store: str | None = None,
+    supplier: str | None = None,
+) -> list[dict[str, Any]]:
+    """Purchase order confirmation read from the persisted PO (latest by default).
+
+    Explicit ``item``/``qty``/``cost``/``store``/``supplier`` override the DB row.
+    """
+    snap = build_snapshot()
+    po = _find_po(snap, po_num)
+    if po is None and not (po_num and item):
+        return _no_po_card("po_confirmation", "Purchase Order", snap, po_num)
+    po = po or {}
+    number = po.get("po_number") or po_num
+    store_name = store or _store_name_for(snap, po.get("store_id", ""))
+    item_name = item or po.get("item_name", "Item")
+    qty_txt = qty or f"{float(po.get('quantity_kg', 0)):.1f} kg"
+    total = cost or money(po_total(po))
+    s = _Surface("po_confirmation")
+    s.header("check_circle", "primary", "Purchase Order Confirmed",
+             f"Order {number} - {str(po.get('urgency', 'EXPEDITED')).title()} - {str(po.get('status', 'CONFIRMED')).replace('_', ' ').title()}")
+    s.add(
+        "po_table", "MaterialTable", caption="Purchase Order Summary",
+        columns=[{"header": "Detail", "field": "detail"}, {"header": "Value", "field": "val"}],
+        rows=[
+            {"detail": "Item", "val": f"{item_name} ({qty_txt})"},
+            {"detail": "Total Cost", "val": total},
+            {"detail": "Destination", "val": store_name},
+            {"detail": "Supplier", "val": supplier or po.get("supplier", "Supplier")},
+            {"detail": "ETA", "val": str(po.get("eta_delivery", "Pending"))},
+        ],
+    )
+    s.divider("div_actions")
+    s.button("btn_track", "Track delivery", f"track_po_{number}", f"Track delivery for {number}", icon="local_shipping")
+    st = find_store(snap, po.get("store_id") or store_name)
+    s.button("btn_notify", "Notify manager", f"notify_{st['store_id'] if st else 'all'}_{number}",
+             f"Notify the store manager about {number}", icon="mark_email_read", appearance="outlined")
+    s.row("actions_row", ["btn_track", "btn_notify"], "start")
+    s.card(["hdr_row", "sub_txt", "po_table", "div_actions", "actions_row"])
+    return s.messages()
 
 
 def build_delivery_tracking_card(
-    po_num: str = "PO-CYMBAL-8297",
-    store: str = "Downtown Flagship",
-    item: str = "Barista Edition Oat Milk",
-    eta: str = "15 min away",
-    carrier: str = "Pacific Express Courier",
-    driver: str = "Marcus V.",
+    po_num: str | None = None,
+    store: str | None = None,
+    item: str | None = None,
+    eta: str | None = None,
+    carrier: str = DEFAULT_CARRIER,
+    driver: str = DEFAULT_DRIVER,
 ) -> list[dict[str, Any]]:
-    """Build Live Delivery Tracking Card (Card 5) using Material Stepper."""
-    components = [
-        {
-            "id": "root",
-            "component": "MaterialCard",
-            "appearance": "outlined",
-            "align": "stretch",
-            "children": [
-                "hdr_row",
-                "sub_txt",
-                "div_1",
-                "delivery_stepper",
-                "delivery_table",
-                "div_2",
-                "btn_notify",
-            ],
-        },
-        {
-            "id": "hdr_row",
-            "component": "MaterialRow",
-            "justify": "start",
-            "align": "center",
-            "children": ["hdr_icon", "title"],
-        },
-        {
-            "id": "hdr_icon",
-            "component": "MaterialIcon",
-            "icon": "local_shipping",
-            "color": "primary",
-        },
-        {
-            "id": "title",
-            "component": "MaterialText",
-            "text": f"Delivery Tracking: {po_num}",
-            "usageHint": "h2",
-        },
-        {
-            "id": "sub_txt",
-            "component": "MaterialText",
-            "text": f"{carrier} · In Transit ({eta})",
-            "usageHint": "caption",
-        },
-        {"id": "div_1", "component": "MaterialDivider"},
-        {
-            "id": "delivery_stepper",
-            "component": "Stepper",
-            "activeStep": 2,
-            "steps": [
-                {"title": "PO Submitted", "helpText": "Confirmed with supplier", "status": "completed"},
-                {"title": "Warehouse Packed", "helpText": "Cold-chain verified", "status": "completed"},
-                {"title": "Courier En Route", "helpText": f"{carrier} ({eta})", "status": "in_progress"},
-                {"title": f"Delivered to {store}", "helpText": "Awaiting receiving sign-off", "status": "pending"},
-            ],
-        },
-        {
-            "id": "delivery_table",
-            "component": "MaterialTable",
-            "columns": [
-                {"header": "Shipment Info", "field": "k"},
-                {"header": "Status", "field": "v"},
-            ],
-            "rows": [
-                {"k": "Cargo", "v": f"{item} (Expedited)"},
-                {"k": "Carrier & Driver", "v": f"{carrier} ({driver})"},
-                {"k": "Destination", "v": store},
-                {"k": "Estimated Arrival", "v": eta},
-            ],
-        },
-        {"id": "div_2", "component": "MaterialDivider"},
-        {
-            "id": "btn_notify",
-            "component": "MaterialButton",
-            "label": "Notify Store Manager",
-            "leadingIcon": "notifications",
-            "appearance": "filled",
-            "color": "primary",
-            "action": {
-                "event": {
-                    "name": "notify_manager",
-                    "context": {
-                        "message": f"Notify store manager Sarah Chen that {po_num} is 15 minutes away"
-                    },
-                }
-            },
-        },
+    """Delivery tracking Stepper for a persisted PO (latest by default)."""
+    snap = build_snapshot()
+    po = _find_po(snap, po_num)
+    if po is None and not (po_num and (item or store)):
+        return _no_po_card("delivery_tracking", "Delivery Tracking", snap, po_num)
+    po = po or {}
+    number = po.get("po_number") or po_num
+    store_name = store or _store_name_for(snap, po.get("store_id", ""))
+    item_name = item or po.get("item_name", "Item")
+    eta_txt = eta or str(po.get("eta_delivery", "Pending"))
+    status = str(po.get("status", "")).upper()
+    delivered = "DELIVER" in status
+    steps = [
+        {"title": "Order placed", "helpText": str(po.get("created_at", "Recorded")), "status": "completed"},
+        {"title": "Supplier confirmed", "helpText": str(po.get("supplier", carrier)), "status": "completed"},
+        {"title": "In transit", "helpText": f"{carrier} - driver {driver}",
+         "status": "completed" if delivered else "in_progress"},
+        {"title": "Delivered", "helpText": f"ETA {eta_txt}", "status": "completed" if delivered else "pending"},
     ]
-    return _surface("delivery_tracking", components)
+    s = _Surface("delivery_tracking")
+    s.header("local_shipping", "primary", "Delivery Tracking",
+             f"{number} to {store_name} - {'Delivered' if delivered else 'In transit'} - ETA {eta_txt}")
+    s.add("delivery_stepper", "Stepper", activeStep=3 if delivered else 2, steps=steps)
+    s.add(
+        "delivery_table", "MaterialTable", caption="Shipment details",
+        columns=[{"header": "Detail", "field": "detail"}, {"header": "Value", "field": "val"}],
+        rows=[
+            {"detail": "PO", "val": str(number)},
+            {"detail": "Item", "val": item_name},
+            {"detail": "Carrier", "val": carrier},
+            {"detail": "Driver", "val": driver},
+            {"detail": "ETA", "val": eta_txt},
+        ],
+    )
+    s.divider("div_actions")
+    st = find_store(snap, po.get("store_id") or store_name)
+    s.button("btn_notify", "Notify manager", f"notify_{st['store_id'] if st else 'all'}_{number}",
+             f"Notify the store manager about {number}", icon="mark_email_read")
+    s.button("btn_fleet", "Fleet inventory", "view_fleet", "Show fleet inventory", appearance="outlined")
+    s.row("actions_row", ["btn_notify", "btn_fleet"], "start")
+    s.card(["hdr_row", "sub_txt", "delivery_stepper", "delivery_table", "div_actions", "actions_row"])
+    return s.messages()
 
 
-def build_equipment_diagnostic_card(
-    store: str = "Downtown Flagship",
+def build_notification_confirmed_card(
+    store: str | None = None,
+    manager: str | None = None,
+    po_num: str | None = None,
+    items_flagged: str | None = None,
+    eta: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Build Equipment Diagnostic & Anomaly Card (Card 6) with ExpansionPanel."""
-    components = [
+    """Manager-notified confirmation; unspecified fields come from the live DB."""
+    snap = build_snapshot()
+    st = find_store(snap, store) if store else None
+    if st is None:
+        st = snap["stores"][0]
+    po = _find_po(snap, po_num) if po_num else next(
+        (p for p in snap["pos"] if p["store_id"] == st["store_id"]), None
+    )
+    low = [b for b in st["bins"] if b["status"] != "OPTIMAL"]
+    flagged = items_flagged or (
+        ", ".join(f"{b['item_name']} ({b['level']:.1f}%)" for b in sorted(low, key=lambda b: b["level"])[:3])
+        or "None - all bins above 30%"
+    )
+    s = _Surface("notification_confirmed")
+    s.header("mark_email_read", "primary", "Store Manager Notified",
+             f"{manager or st['manager']} was alerted for {store or st['label']}.")
+    s.add(
+        "notify_table", "MaterialTable", caption="Notification details",
+        columns=[{"header": "Detail", "field": "detail"}, {"header": "Value", "field": "val"}],
+        rows=[
+            {"detail": "Manager", "val": manager or st["manager"]},
+            {"detail": "Store", "val": store or st["name"]},
+            {"detail": "Purchase order", "val": po_num or (po["po_number"] if po else "None yet")},
+            {"detail": "Items flagged", "val": flagged},
+            {"detail": "Delivery ETA", "val": eta or (str(po["eta_delivery"]) if po else "n/a")},
+            {"detail": "Channel", "val": "Manager app alert (high priority)"},
+        ],
+    )
+    s.divider("div_actions")
+    s.button("btn_fleet", "Fleet inventory", "view_fleet", "Show fleet inventory", icon="inventory_2")
+    s.button("btn_cockpit", "Command Center", "open_canvas_fleet", "Open the full fleet command center",
+             icon="space_dashboard", appearance="outlined")
+    s.row("actions_row", ["btn_fleet", "btn_cockpit"], "start")
+    s.card(["hdr_row", "sub_txt", "notify_table", "div_actions", "actions_row"])
+    return s.messages()
+
+
+# ---------------------------------------------------------------------------
+# Card: equipment diagnostic
+# ---------------------------------------------------------------------------
+def build_equipment_diagnostic_card(store: str | None = "Downtown Flagship") -> list[dict[str, Any]]:
+    """Equipment scan from live temperature/pressure readings (nominal vs anomaly)."""
+    snap = build_snapshot()
+    scope = find_store(snap, store) if store and store != "all" else None
+    if store and store != "all" and scope is None and not _is_generic(store):
+        return build_store_not_found_card(store)
+    bins = scope["bins"] if scope else snap["bins"]
+    anomalies = [a for a in snap["anomalies"] if not scope or a["store_id"] == scope["store_id"]]
+    crit = [a for a in anomalies if a["severity"] == "CRITICAL"]
+    status = "CRITICAL" if crit else ("WARNING" if anomalies else "OPTIMAL")
+    icon, color = _header_style(status)
+    scope_name = scope["label"] if scope else "All stores"
+    s = _Surface("equipment_diagnostic")
+    if anomalies:
+        sub = f"{scope_name}: {len(anomalies)} anomal{'y' if len(anomalies) == 1 else 'ies'} across {len(bins)} sensors."
+    else:
+        sub = f"{scope_name}: all {len(bins)} sensors nominal - temperatures and line pressures are in range."
+    s.header(icon, color, "Equipment Diagnostics", sub,
+             badge=str(len(anomalies)) if anomalies else "OK",
+             badge_color="warn" if crit else ("accent" if anomalies else "primary"))
+    body: list[str] = []
+    if anomalies:
+        for i, a in enumerate(anomalies[:5]):
+            pid = f"anom_{i}"
+            s.text(f"{pid}_detail", a["detail"], "body")
+            s.text(f"{pid}_where", f"{a['store']} - {a['equipment']} - {a['bin_id']}", "caption")
+            s.text(f"{pid}_action", f"Suggested: {a['action']}", "body")
+            s.col(f"{pid}_col", [f"{pid}_detail", f"{pid}_where", f"{pid}_action"])
+            s.add(pid, "MaterialExpansionPanel", title=f"{a['severity'].title()}: {a['equipment']} at {a['store']}",
+                  description=_short(a["item"], 30), expanded=i == 0, children=[f"{pid}_col"])
+            body.append(pid)
+    else:
+        s.icon("ok_icon", "check_circle", "primary")
+        s.text("ok_txt", "No anomalies detected. Chillers, hoppers and pressure lines are within limits.", "body")
+        s.row("ok_row", ["ok_icon", "ok_txt"], "start")
+        body.append("ok_row")
+    rows = [
         {
-            "id": "root",
-            "component": "MaterialCard",
-            "appearance": "outlined",
-            "align": "stretch",
-            "children": [
-                "hdr_row",
-                "sub_txt",
-                "div_1",
-                "health_row",
-                "health_bar",
-                "diag_panel",
-                "div_2",
-                "btn_dispatch",
-            ],
-        },
-        {
-            "id": "hdr_row",
-            "component": "MaterialRow",
-            "justify": "start",
-            "align": "center",
-            "children": ["hdr_icon", "title"],
-        },
-        {
-            "id": "hdr_icon",
-            "component": "MaterialIcon",
-            "icon": "build_circle",
-            "color": "warn",
-        },
-        {
-            "id": "title",
-            "component": "MaterialText",
-            "text": "Equipment Health & Anomaly Scan",
-            "usageHint": "h2",
-        },
-        {
-            "id": "sub_txt",
-            "component": "MaterialText",
-            "text": f"{store} — 2 Equipment Warnings Requiring Inspection",
-            "usageHint": "caption",
-        },
-        {"id": "div_1", "component": "MaterialDivider"},
-        {
-            "id": "health_row",
-            "component": "MaterialRow",
-            "justify": "spaceBetween",
-            "align": "center",
-            "children": ["health_lbl", "health_pct"],
-        },
-        {
-            "id": "health_lbl",
-            "component": "MaterialText",
-            "text": "Overall Store Equipment Health",
-            "usageHint": "body",
-        },
-        {
-            "id": "health_pct",
-            "component": "MaterialText",
-            "text": "64% WARNING",
-            "usageHint": "caption",
-        },
-        {
-            "id": "health_bar",
-            "component": "MaterialProgressBar",
-            "mode": "determinate",
-            "value": 64,
-            "color": "warn",
-            "ariaLabel": "Equipment health 64 percent",
-        },
-        {
-            "id": "diag_panel",
-            "component": "MaterialExpansionPanel",
-            "title": "Flagged Sensor Readings",
-            "description": "Espresso Grinder #1 & Milk Chiller #2",
-            "expanded": True,
-            "children": ["diag_table"],
-        },
-        {
-            "id": "diag_table",
-            "component": "MaterialTable",
-            "columns": [
-                {"header": "Unit", "field": "unit"},
-                {"header": "Reading", "field": "reading"},
-                {"header": "Severity", "field": "sev"},
-            ],
-            "rows": [
-                {"unit": "Espresso Grinder #1", "reading": "Hopper flow drop (42% rpm)", "sev": "WARNING"},
-                {"unit": "Milk Chiller #2", "reading": "Temp drift 5.8 C (limit 4.0 C)", "sev": "CRITICAL"},
-                {"unit": "Main Boiler #1", "reading": "Pressure 9.0 bar nominal", "sev": "HEALTHY"},
-            ],
-        },
-        {"id": "div_2", "component": "MaterialDivider"},
-        {
-            "id": "btn_dispatch",
-            "component": "MaterialButton",
-            "label": "Dispatch Technician & Notify Manager",
-            "leadingIcon": "engineering",
-            "appearance": "filled",
-            "color": "warn",
-            "action": {
-                "event": {
-                    "name": "dispatch_tech",
-                    "context": {
-                        "message": f"Notify store manager at {store} about grinder and chiller equipment anomalies"
-                    },
-                }
-            },
-        },
+            "bin": _short(f"{b['store']}: {b['item_name']}" if not scope else b["item_name"], 40),
+            "temp": f"{b['temp_c']:.1f} C",
+            "pressure": f"{b['pressure_bar']:.2f} bar",
+            "state": "Check" if any(a["bin_id"] == b["bin_id"] for a in anomalies) else "OK",
+        }
+        for b in bins[:12]
     ]
-    return _surface("equipment_diagnostic", components)
+    s.add(
+        "readings_table", "MaterialTable", caption="Sensor readings",
+        columns=[{"header": "Bin", "field": "bin"}, {"header": "Temp", "field": "temp"},
+                 {"header": "Pressure", "field": "pressure"}, {"header": "State", "field": "state"}],
+        rows=rows,
+    )
+    s.add("readings_panel", "MaterialExpansionPanel", title=f"Sensor readings ({len(bins)} bins)",
+          description="Live temperature and pressure", expanded=False, children=["readings_table"])
+    body.append("readings_panel")
+    s.divider("div_actions")
+    if anomalies:
+        s.button("btn_notify", "Notify manager", f"notify_{anomalies[0]['store_id']}_none",
+                 f"Notify the store manager at {anomalies[0]['store']} about equipment anomalies",
+                 icon="mark_email_read", color="warn")
+    else:
+        s.button("btn_notify", "Run fleet scan", "diag_all", "Run equipment diagnostics for all stores",
+                 icon="build_circle")
+    s.button("btn_fleet", "Fleet inventory", "view_fleet", "Show fleet inventory", appearance="outlined")
+    s.row("actions_row", ["btn_notify", "btn_fleet"], "start")
+    s.card(["hdr_row", "sub_txt", *body, "div_actions", "actions_row"])
+    return s.messages()
 
 
-def build_visual_chart_card(
-    store: str = "Downtown Flagship",
-) -> list[dict[str, Any]]:
-    """Build Interactive VegaChart Telemetry Visualization Card."""
-    bins = _live_critical_bins()
-    chart_values = [
-        {"bin": label.split(": ")[-1], "percent": round(pct, 1), "status": status}
-        for label, pct, status in bins
+# ---------------------------------------------------------------------------
+# Card: capabilities menu, store not found, error
+# ---------------------------------------------------------------------------
+def build_exec_summary_card() -> list[dict[str, Any]]:
+    """Board-level summary: spend vs budget, stores at risk, open POs, anomalies."""
+    snap = build_snapshot()
+    total_b, total_m = snap["budget_total"], snap["mtd_total"]
+    pct = round(100.0 * total_m / total_b, 1) if total_b else 0.0
+    at_risk = [st for st in snap["stores"] if st["status"] != "OPTIMAL"]
+    status = _status_overall(snap)
+    if snap["anomalies"] and status == "OPTIMAL":
+        status = "WARNING"
+    icon, color = _header_style(status)
+    s = _Surface("exec_summary")
+    if status == "OPTIMAL":
+        sub = f"All {len(snap['stores'])} stores healthy. MTD spend {money0(total_m)} of {money0(total_b)} ({pct:.0f}%)."
+    else:
+        sub = (
+            f"{len(at_risk)} of {len(snap['stores'])} stores need attention. "
+            f"MTD spend {money0(total_m)} of {money0(total_b)} ({pct:.0f}%)."
+        )
+    s.header(icon, color, "Executive Summary", sub)
+    kpis = [
+        ("spend", money0(total_m), f"MTD of {money0(total_b)}"),
+        ("risk", f"{len(at_risk)}/{len(snap['stores'])}", "Stores needing attention"),
+        ("pos", str(len(snap["pos"])), "Purchase orders"),
+        ("anom", str(len(snap["anomalies"])), "Equipment anomalies"),
     ]
-    if len(chart_values) < 4:
-        chart_values.append({"bin": "Whole Milk", "percent": 88.5, "status": "HEALTHY"})
+    ids = []
+    for key, value, caption in kpis:
+        s.text(f"kpi_{key}_v", value, "h3")
+        s.text(f"kpi_{key}_l", caption, "caption")
+        s.col(f"kpi_{key}", [f"kpi_{key}_v", f"kpi_{key}_l"], "center")
+        ids.append(f"kpi_{key}")
+    s.add("kpi_grid", "MaterialGridList", cols=2, rowHeight="84px", children=ids)
+    bullets = []
+    if snap["critical"] or snap["warning"]:
+        low = snap["low"][0]
+        bullets.append(
+            f"Stock: {len(snap['critical'])} critical and {len(snap['warning'])} low bins; "
+            f"lowest is {low['item_name']} at {low['store']} ({low['level']:.1f}%)."
+        )
+    else:
+        bullets.append(f"Stock: all {len(snap['bins'])} bins are above 30%.")
+    top = max(snap["stores"], key=lambda x: x["pct_used"])
+    bullets.append(f"Spend: {top['name']} is highest at {top['pct_used']:.0f}% of its {money0(top['budget'])} budget.")
+    bullets.append(
+        f"Equipment: {len(snap['anomalies'])} anomal{'y' if len(snap['anomalies']) == 1 else 'ies'} detected."
+        if snap["anomalies"]
+        else "Equipment: all sensors nominal."
+    )
+    bullet_ids = []
+    for i, text in enumerate(bullets):
+        s.text(f"bullet_{i}", text, "body")
+        bullet_ids.append(f"bullet_{i}")
+    s.divider("div_actions")
+    s.button("btn_cockpit", "Command Center", "open_canvas_fleet", "Open the full fleet command center",
+             icon="space_dashboard")
+    s.button("btn_budget", "Spend vs budget", "view_budget", "Compare MTD spend with budget",
+             icon="payments", appearance="outlined")
+    s.row("actions_row", ["btn_cockpit", "btn_budget"], "start")
+    s.card(["hdr_row", "sub_txt", "kpi_grid", *bullet_ids, "div_actions", "actions_row"])
+    return s.messages()
 
-    vega_spec = {
-        "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
-        "title": f"{store} — Live Bin Capacity (%)",
-        "data": {"values": chart_values},
-        "mark": {"type": "bar", "cornerRadiusEnd": 4},
-        "encoding": {
-            "y": {"field": "bin", "type": "nominal", "sort": "x", "title": None},
-            "x": {
-                "field": "percent",
-                "type": "quantitative",
-                "scale": {"domain": [0, 100]},
-                "title": "Fill Level (%)",
-            },
-            "color": {
-                "field": "status",
-                "type": "nominal",
-                "scale": {
-                    "domain": ["CRITICAL", "WARNING", "HEALTHY"],
-                    "range": ["#d93025", "#f9ab00", "#188038"],
-                },
-                "legend": None,
-            },
-        },
+
+def build_po_log_card() -> list[dict[str, Any]]:
+    """Purchase order log from the purchase_orders table (latest 10)."""
+    snap = build_snapshot()
+    pos = snap["pos"][:10]
+    s = _Surface("po_log")
+    if not pos:
+        s.header("info", "accent", "Purchase Order Log", "No purchase orders have been placed yet.")
+        s.card(["hdr_row", "sub_txt"])
+        return s.messages()
+    s.header("receipt_long", "primary", "Purchase Order Log",
+             f"{len(snap['pos'])} purchase order{'s' if len(snap['pos']) != 1 else ''} on record; latest {pos[0]['po_number']}.")
+    rows = [
+        {
+            "po": p["po_number"], "store": _store_name_for(snap, p["store_id"]),
+            "item": _compact_item(p["item_name"]), "qty": f"{float(p['quantity_kg']):.1f} kg",
+            "total": money(po_total(p)), "status": str(p["status"]).replace("_", " ").title(),
+        }
+        for p in pos
+    ]
+    s.add(
+        "po_table", "MaterialTable", caption="Latest purchase orders",
+        columns=[{"header": "PO", "field": "po"}, {"header": "Store", "field": "store"},
+                 {"header": "Item", "field": "item"}, {"header": "Qty", "field": "qty"},
+                 {"header": "Total", "field": "total"}],
+        rows=rows,
+    )
+    s.divider("div_actions")
+    s.button("btn_track", "Track latest", f"track_po_{pos[0]['po_number']}", f"Track delivery for {pos[0]['po_number']}",
+             icon="local_shipping")
+    s.button("btn_fleet", "Fleet inventory", "view_fleet", "Show fleet inventory", appearance="outlined")
+    s.row("actions_row", ["btn_track", "btn_fleet"], "start")
+    s.card(["hdr_row", "sub_txt", "po_table", "div_actions", "actions_row"])
+    return s.messages()
+
+
+def build_capabilities_card(compliance_ref: str | None = None) -> list[dict[str, Any]]:
+    """Hybrid 'what can you do' menu: one button per surface + MCP App pointer."""
+    snap = build_snapshot()
+    status = _status_overall(snap)
+    icon, color = _header_style(status)
+    s = _Surface("capabilities")
+    s.header(icon, color, "Cymbal Coffee Procurement", f"Live status: {_fleet_counts(snap)}.")
+    menu = [
+        ("fleet", "Fleet inventory", "view_fleet", "Show fleet inventory", "inventory_2"),
+        ("chart", "Stock chart", "chart_all", "Show fleet inventory chart", "bar_chart"),
+        ("budget", "Spend vs budget", "view_budget", "Compare MTD spend with budget", "payments"),
+        ("burn", "Burn rate forecast", "analyze_all_all", "Analyze consumption and runway", "trending_down"),
+        ("reorder", "Reorder form", "reorder_form_all_all", "Open the reorder form", "shopping_cart"),
+        ("track", "Delivery tracking", "track_po_latest", "Track my latest delivery", "local_shipping"),
+        ("diag", "Equipment scan", "diag_all", "Run equipment diagnostics", "build_circle"),
+        ("canvas", "Command Center", "open_canvas_fleet", "Open the full fleet command center", "space_dashboard"),
+    ]
+    tiles = []
+    for key, label, name, prompt, icon_name in menu:
+        s.button(f"btn_{key}", label, name, prompt, icon=icon_name,
+                 appearance="filled" if key in ("fleet", "canvas") else "outlined")
+        tiles.append(f"btn_{key}")
+    s.add("menu_grid", "MaterialGridList", cols=2, rowHeight="56px", children=tiles)
+    s.text("mcp_txt",
+           "Compliance work (CSOP redlines, compostable pod bins) lives in the companion MCP App "
+           "'Compliance Workbench' (ui://) in Default Assistant. Ask it there; this agent handles stock, "
+           "spend, orders and equipment.", "caption")
+    body = ["hdr_row", "sub_txt"]
+    if compliance_ref:
+        s.text(
+            "compliance_txt",
+            f"Compliance request noticed: {_short(compliance_ref, 24)}. Open it in the companion MCP App "
+            "'Compliance Workbench' (ui://) in Default Assistant; I can check stock and equipment here.",
+            "body",
+        )
+        body.append("compliance_txt")
+    s.card([*body, "menu_grid", "mcp_txt"])
+    return s.messages()
+
+
+def build_compliance_handoff_card(compliance_ref: str | None = None) -> list[dict[str, Any]]:
+    """Point compliance asks (CSOP, compostable pods, packaging) at the paired MCP App."""
+    s = _Surface("compliance_handoff")
+    ref = f" {_short(compliance_ref, 24)}" if compliance_ref else ""
+    s.header("fact_check", "primary", "Compliance Workbench",
+             f"Compliance request{ref} belongs in the companion MCP App 'Compliance Workbench' (ui://) in Default Assistant.")
+    s.text("hint_txt", "This agent handles stock, spend, orders and equipment. Ask the Compliance Workbench for CSOP redlines "
+           "and compostable pod bin checks.", "body")
+    s.divider("div_actions")
+    s.button("btn_fleet", "Fleet inventory", "view_fleet", "Show fleet inventory", icon="inventory_2")
+    s.button("btn_help", "What can you do?", "view_help", "What can you do?", appearance="outlined")
+    s.row("actions_row", ["btn_fleet", "btn_help"], "start")
+    s.card(["hdr_row", "sub_txt", "hint_txt", "div_actions", "actions_row"])
+    return s.messages()
+
+
+def build_store_not_found_card(ref: str = "") -> list[dict[str, Any]]:
+    """No data is invented for an unknown store: list the real ones instead.
+
+    Only a bare store number is echoed; free text is never reflected back.
+    """
+    snap = build_snapshot()
+    s = _Surface("store_not_found")
+    which = f"Store {ref}" if str(ref).strip().isdigit() and len(str(ref).strip()) <= 4 else "That store"
+    s.header("info", "accent", "Store not found",
+             f"{which} is not one of our {len(snap['stores'])} stores. Pick one below.")
+    ids = []
+    for st in snap["stores"]:
+        s.button(f"btn_{st['store_id']}", f"{st['name']} #{st['number']}", "fleet_filter",
+                 f"Show inventory for {st['name']}", appearance="outlined", store=st["store_id"])
+        ids.append(f"btn_{st['store_id']}")
+    s.col("store_list", ids)
+    s.card(["hdr_row", "sub_txt", "store_list"])
+    return s.messages()
+
+
+def build_error_card(title: str, message: str) -> list[dict[str, Any]]:
+    s = _Surface("action_error")
+    s.header("warning", "warn", _short(title, 50), _short(message, 160))
+    s.button("btn_fleet", "Fleet inventory", "view_fleet", "Show fleet inventory")
+    s.card(["hdr_row", "sub_txt", "btn_fleet"])
+    return s.messages()
+
+
+# ---------------------------------------------------------------------------
+# Summaries (text that always agrees with the card)
+# ---------------------------------------------------------------------------
+def card_summary(messages: list[dict[str, Any]]) -> str:
+    """Return one ASCII sentence derived from the card itself (title + subtitle)."""
+    texts: dict[str, str] = {}
+    for message in messages:
+        update = message.get("updateComponents")
+        if isinstance(update, dict):
+            for comp in update.get("components", []):
+                if comp.get("component") == "MaterialText" and isinstance(comp.get("text"), str):
+                    texts[comp["id"]] = comp["text"]
+                elif comp.get("component") == "Canvas":
+                    texts.setdefault("title", str(comp.get("cardTitle", "")))
+                    texts.setdefault("sub_txt", str(comp.get("cardDescription", "")))
+    title = texts.get("title", "")
+    sub = texts.get("sub_txt", "")
+    if title and sub:
+        return f"{title}: {sub}"
+    return title or sub or "Here is the latest information."
+
+
+# ---------------------------------------------------------------------------
+# Action routing (button clicks)
+# ---------------------------------------------------------------------------
+_RECENT_SUBMITS: dict[tuple, tuple[float, str]] = {}
+_DEDUPE_SECONDS = 120.0
+
+
+def _is_generic(ref: str | None) -> bool:
+    return (ref or "").lower() in ("", "all", "none", "latest", "any", "fleet")
+
+
+def _num(value: Any, default: float | None = None) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _truthy(value: Any, default: bool = False) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() in ("true", "1", "yes", "on")
+    if isinstance(value, (int, float)):
+        return bool(value)
+    return default
+
+
+def _split2(rest: str) -> tuple[str, str]:
+    head, _, tail = rest.partition("_")
+    return head, tail
+
+
+def _submit_po(context: dict[str, Any], store_id: str, item_key: str) -> list[dict[str, Any]]:
+    """Persist a purchase order (idempotent for repeated clicks) and confirm it."""
+    from app.tools.procurement import create_purchase_order
+
+    snap = build_snapshot()
+    st = find_store(snap, store_id)
+    if st is None:
+        return build_store_not_found_card(store_id)
+    item_ref = context.get("item") if isinstance(context.get("item"), str) else item_key
+    b = find_bin(st, item_ref) or find_bin(st, item_key)
+    if b is None:
+        return build_error_card("Item not found", f"{_short(item_ref, 40)} is not stocked at {st['name']}.")
+    qty = _num(context.get("qty"), None)
+    if qty is None or qty <= 0:
+        qty = max(1.0, round((b["max_kg"] - b["kg"]) * 2) / 2)
+    qty = round(min(qty, b["max_kg"]) * 2) / 2 or 1.0
+    expedited = _truthy(context.get("expedited"), b["status"] != "OPTIMAL")
+    key = (st["store_id"], b["item_key"], qty, expedited)
+    now = time.monotonic()
+    cached = _RECENT_SUBMITS.get(key)
+    if cached and now - cached[0] < _DEDUPE_SECONDS:
+        existing = _find_po(snap, cached[1])
+        if existing:
+            return build_po_confirmation_card(po_num=cached[1])
+    result = create_purchase_order(
+        store_id=st["store_id"], item_key=b["item_key"], quantity_kg=qty,
+        urgency="EXPEDITED" if expedited else "STANDARD",
+    )
+    po = result.get("purchase_order", {})
+    number = po.get("po_number")
+    _RECENT_SUBMITS[key] = (now, number)
+    return build_po_confirmation_card(po_num=number)
+
+
+def _notify(store_id: str, po_num: str) -> list[dict[str, Any]]:
+    from app.tools.notifications import notify_store_manager
+
+    snap = build_snapshot()
+    st = find_store(snap, store_id) if not _is_generic(store_id) else None
+    po = _find_po(snap, po_num) if not _is_generic(po_num) else None
+    if st is None and po:
+        st = find_store(snap, po["store_id"])
+    if st is None:
+        st = snap["stores"][0]
+    notify_store_manager(
+        store_id=st["store_id"],
+        priority="HIGH",
+        title="Procurement alert",
+        details=f"Purchase order {po['po_number']} dispatched." if po else "Please review store telemetry.",
+    )
+    return build_notification_confirmed_card(store=st["name"], po_num=po["po_number"] if po else None)
+
+
+def route_action(name: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]] | None:
+    """Map an A2UI action name (+context) to a card. Returns None when unknown."""
+    context = context or {}
+    name = (name or "").strip()
+    if not name:
+        return None
+    store_ctx = context.get("store") if isinstance(context.get("store"), str) else None
+
+    def _tab(tab: str) -> list[dict[str, Any]]:
+        return build_fleet_inventory_card(store=store_ctx, tab=tab)
+
+    if name == "open_canvas_fleet":
+        return build_fleet_canvas_cockpit_card()
+    if name in ("view_budget", "budget"):
+        return build_budget_spend_card()
+    if name in ("view_fleet", "view_inventory"):
+        return build_fleet_inventory_card(store=store_ctx)
+    if name in ("view_help", "capabilities", "help"):
+        return build_capabilities_card()
+    if name in ("view_summary", "exec_summary"):
+        return build_exec_summary_card()
+    if name in ("view_pos", "po_log"):
+        return build_po_log_card()
+    if name.startswith("tab_"):
+        return _tab(name[4:])
+    if name == "fleet_filter":
+        return build_fleet_inventory_card(store=store_ctx)
+    if name.startswith("reorder_form_"):
+        store_id, item_key = _split2(name[len("reorder_form_"):])
+        return build_reorder_form_card(
+            None if _is_generic(store_id) else store_id,
+            None if _is_generic(item_key) else item_key,
+        )
+    if name.startswith("submit_po_"):
+        store_id, item_key = _split2(name[len("submit_po_"):])
+        return _submit_po(context, store_id, item_key)
+    if name.startswith("track_po_"):
+        po_num = name[len("track_po_"):]
+        return build_delivery_tracking_card(po_num=None if _is_generic(po_num) else po_num)
+    if name.startswith("notify_"):
+        store_id, po_num = _split2(name[len("notify_"):])
+        return _notify(store_id, po_num)
+    if name.startswith("diag_"):
+        store_id = name[len("diag_"):]
+        return build_equipment_diagnostic_card("all" if _is_generic(store_id) else store_id)
+    if name.startswith("analyze_"):
+        store_id, item_key = _split2(name[len("analyze_"):])
+        return _analysis_for(store_id, item_key)
+    if name.startswith("chart_"):
+        store_id = name[len("chart_"):]
+        return build_visual_chart_card("all" if _is_generic(store_id) else store_id)
+    if name == "fleet_menu":
+        choice = str(context.get("choice") or "").lower()
+        if choice.startswith("store:"):
+            ref = choice.split(":", 1)[1]
+            return build_fleet_inventory_card(store=None if _is_generic(ref) else ref)
+        target = {
+            "cockpit": "open_canvas_fleet",
+            "budget": "view_budget",
+            "diagnostics": "diag_all",
+            "chart": "chart_all",
+            "help": "view_help",
+        }.get(choice, "view_fleet")
+        return route_action(target, context)
+    if name == "bin_menu":
+        choice = str(context.get("choice") or "reorder").lower()
+        store_id = str(context.get("store") or "")
+        item_key = str(context.get("item") or "")
+        if "analy" in choice:
+            return _analysis_for(store_id, item_key)
+        if "diag" in choice:
+            return build_equipment_diagnostic_card(store_id or "all")
+        return build_reorder_form_card(store_id or None, item_key or None)
+    # Legacy v0.8-era action names (cached cards in older chat transcripts).
+    legacy_po = _po_from_context(context)
+    legacy = {
+        "reorder_critical": lambda: build_reorder_form_card(),
+        "reorder_oat_milk": lambda: build_reorder_form_card("downtown-flagship", "oat-milk"),
+        "reorder": lambda: build_reorder_form_card(store_ctx, context.get("item") if isinstance(context.get("item"), str) else None),
+        "reorder_all_critical": lambda: build_reorder_form_card(),
+        "view_consumption": lambda: build_consumption_analysis_card(),
+        "track_delivery": lambda: build_delivery_tracking_card(po_num=legacy_po),
+        "track_order": lambda: build_delivery_tracking_card(po_num=legacy_po),
+        "notify_manager": lambda: _notify(store_ctx or "all", legacy_po or "latest"),
+        "confirm_order": lambda: build_po_confirmation_card(po_num=legacy_po),
+        "run_diagnostics": lambda: build_equipment_diagnostic_card("all"),
     }
+    if name in legacy:
+        return legacy[name]()
+    return None
 
-    components = [
-        {
-            "id": "root",
-            "component": "MaterialCard",
-            "appearance": "outlined",
-            "align": "stretch",
-            "children": ["hdr_row", "sub_txt", "div_1", "telemetry_chart", "div_2", "btn_reorder"],
-        },
-        {
-            "id": "hdr_row",
-            "component": "MaterialRow",
-            "justify": "start",
-            "align": "center",
-            "children": ["hdr_icon", "title"],
-        },
-        {
-            "id": "hdr_icon",
-            "component": "MaterialIcon",
-            "icon": "bar_chart",
-            "color": "primary",
-        },
-        {
-            "id": "title",
-            "component": "MaterialText",
-            "text": f"Inventory Level Chart - {store}",
-            "usageHint": "h2",
-        },
-        {
-            "id": "sub_txt",
-            "component": "MaterialText",
-            "text": "Live Bin Telemetry Visualization (Critical threshold < 15%)",
-            "usageHint": "caption",
-        },
-        {"id": "div_1", "component": "MaterialDivider"},
-        {
-            "id": "telemetry_chart",
-            "component": "VegaChart",
-            "spec": json.dumps(vega_spec),
-            "height": 220,
-        },
-        {"id": "div_2", "component": "MaterialDivider"},
-        {
-            "id": "btn_reorder",
-            "component": "MaterialButton",
-            "label": "Reorder Critical Items",
-            "leadingIcon": "shopping_cart",
-            "appearance": "filled",
-            "color": "primary",
-            "action": {
-                "event": {
-                    "name": "reorder_critical",
-                    "context": {
-                        "message": f"Execute expedited purchase order for Barista Oat Milk (6.2%) at {store} -- PO confirmed"
-                    },
-                }
-            },
-        },
-    ]
-    return _surface("visual_chart", components)
+
+def _po_from_context(context: dict[str, Any]) -> str | None:
+    """Find a PO number mentioned in an action context (message/prompt/po)."""
+    for key in ("po", "po_num", "po_number", "message", "prompt", "query"):
+        value = context.get(key)
+        if isinstance(value, str):
+            match = re.search(r"PO-[A-Za-z0-9-]+", value)
+            if match:
+                return match.group(0)
+    return None
+
+
+def _analysis_for(store_id: str, item_key: str) -> list[dict[str, Any]]:
+    snap = build_snapshot()
+    st = find_store(snap, store_id) if not _is_generic(store_id) else None
+    if st is None:
+        if not _is_generic(store_id):
+            return build_store_not_found_card(store_id)
+        item_name = None
+        if not _is_generic(item_key):
+            for x in snap["stores"]:
+                hit = find_bin(x, item_key)
+                if hit:
+                    item_name = hit["item_name"]
+                    break
+        return build_consumption_analysis_card(store="all", item=item_name)
+    b = find_bin(st, item_key) if not _is_generic(item_key) else None
+    return build_consumption_analysis_card(store=st["name"], item=(b or lowest_bin(st))["item_name"])
+
+
+# ---------------------------------------------------------------------------
+# Free-text routing
+# ---------------------------------------------------------------------------
+_STOP_WORDS = frozenset(
+    "the a an my our your each every all any this that which whole entire per by one other these those same "
+    "local nearest closest retail coffee cymbal new next another first last busy of for in at to on each "
+    "which what whose some many most both few several no every single individual particular physical "
+    "flagship downtown airport notify check show open see view alert call ping visit update tell give get "
+    "send email text page manager managers store stores please pls now then and or if is are was my's".split()
+)
+_STORE_REF_RE = re.compile(r"([a-z0-9#']+)\s+(?:cafe|store|location|shop|branch|roastery)\b", re.IGNORECASE)
+_STORE_NUM_RE = re.compile(r"(?:#|store\s+|location\s+|branch\s+)(\d{2,4})\b")
+
+
+def _unknown_store_ref(query: str, snap: dict[str, Any]) -> str | None:
+    """Return the unresolvable store reference in a query (original casing), if any."""
+    q = query.lower()
+    for num in _STORE_NUM_RE.findall(q):
+        if not any(st["number"] == num for st in snap["stores"]):
+            return num
+    for match in _STORE_REF_RE.finditer(query):
+        word = match.group(1)
+        lowered = word.lower()
+        if lowered in _STOP_WORDS or lowered.isdigit():
+            continue
+        if find_store(snap, lowered):
+            continue
+        return word
+    return None
+
+
+def _quantity_hint(q: str) -> float | None:
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:kg|l|ltr|liters?|litres?)\b", q)
+    return float(m.group(1)) if m else None
+
+
+def _match_intent(q: str, query: str, text: str, snap: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """Return the matching card for lowercase text ``q`` or None if no intent."""
+    st = find_store(snap, q)
+    item_hint = find_bin(st, q) if st else None
+    po_match = re.search(r"PO-[A-Z0-9-]+", query + " " + text)
+    po_num = po_match.group(0) if po_match else None
+
+    def has(*keys: str) -> bool:
+        return any(k in q for k in keys)
+
+    if has("csop", "compliance", "redline", "compostable", "workbench", "mcp app"):
+        ref = re.search(r"\b[A-Za-z]{3,6}-\d{2,5}\b", query)
+        return build_compliance_handoff_card(ref.group(0) if ref else None)
+    if has("what can you do", "capabilities", "help me", "main menu", "what do you do", "get started") or q.strip() in (
+        "help", "menu", "hi", "hello", "hey",
+    ):
+        return build_capabilities_card()
+    if has("command center", "cockpit", "canvas", "control room", "full dashboard", "live dashboard", "side panel"):
+        return build_fleet_canvas_cockpit_card()
+    if has("executive summary", "exec summary", "board summary", "for the board", "board update", "ceo"):
+        return build_exec_summary_card()
+    if has("po log", "order log", "order history", "open orders", "all purchase orders", "list of orders",
+           "purchase orders list", "recent orders", "my orders"):
+        return build_po_log_card()
+    if has("beans vs milk", "milk vs beans", "beans and milk", "beans versus milk"):
+        return build_visual_chart_card("all")
+    if has("track delivery", "tracking", "in transit", "driver", "carrier", "pacific express", "where is my delivery",
+           "where's my delivery", "my delivery", "delivery status"):
+        return build_delivery_tracking_card(po_num=po_num)
+    if has("notify store manager", "notify the store manager", "manager notified", "alert sent",
+           "notification confirmed", "next steps", "notify manager"):
+        return build_notification_confirmed_card(store=st["name"] if st else None, po_num=po_num)
+    if has("purchase order", "po-", "po confirmed", "order confirmed", "order created", "submitted", "expedited po"):
+        return build_po_confirmation_card(po_num=po_num)
+    if has("budget", "spend", "mtd", "month to date", "month-to-date", "financial"):
+        return build_budget_spend_card()
+    if has("reorder", "re-order", "restock", "order more", "custom order", "place an order", "new order", "buy more"):
+        return build_reorder_form_card(
+            st["store_id"] if st else None,
+            item_hint["item_key"] if item_hint else _item_from_text(snap, q),
+            qty=_quantity_hint(q),
+            expedited=True if has("rush", "urgent", "asap", "expedite") else None,
+        )
+    if has("consumption", "velocity", "stockout", "burn rate", "burn", "analyze", "analyse", "forecast", "depletion",
+           "run out", "runway"):
+        return build_consumption_analysis_card(
+            store=st["name"] if st else "all",
+            item=(item_hint["item_name"] if item_hint else _item_ref_from_text(snap, q)),
+        )
+    if has("diagnostic", "anomaly", "anomalies", "temperature", "temp ", "spike", "equipment", "health", "grinder",
+           "chiller", "pump", "broken", "machine", "fridge", "cooler"):
+        if has("all stores", "fleet", "every store", "all locations") or not st:
+            return build_equipment_diagnostic_card("all")
+        return build_equipment_diagnostic_card(st["name"])
+    if has("chart", "graph", "visual", "plot"):
+        return build_visual_chart_card(st["name"] if st else "all")
+    return None
+
+
+_INVENTORY_KEYS = (
+    "inventory", "stock", "level", "bean", "milk", "oat", "dairy", "almond", "roast", "espresso", "status",
+    "telemetry", "bins", "fleet", "attention", "low", "overview", "summary", "syrup", "cold brew",
+)
+
+
+def _fleet_card_for(q: str, snap: dict[str, Any]) -> list[dict[str, Any]]:
+    st = find_store(snap, q)
+    has_bean = any(k in q for k in ("bean", "roast", "espresso"))
+    has_milk = any(k in q for k in ("milk", "oat", "dairy", "almond"))
+    if "by store" in q or "per store" in q:
+        tab = "stores"
+    elif has_bean and not has_milk:
+        tab = "beans"
+    elif has_milk and not has_bean:
+        tab = "milk"
+    else:
+        tab = "critical"
+    return build_fleet_inventory_card(store=st["name"] if st else None, tab=tab)
+
+
+def match_scenario_card(query: str, text: str = "") -> list[dict[str, Any]] | None:
+    """Return the live-data card for a recognized intent, else None.
+
+    The user query is matched first; ``text`` (model prose) is only consulted
+    when the query alone has no recognizable intent.
+    """
+    snap = build_snapshot()
+    q = (query or "").lower()
+    bad_ref = _unknown_store_ref(query or "", snap)
+    if bad_ref and find_store(snap, q) is None:
+        return build_store_not_found_card(bad_ref)
+    card = _match_intent(q, query or "", text or "", snap)
+    if card is None and any(k in q for k in _INVENTORY_KEYS):
+        card = _fleet_card_for(q, snap)
+    if card is None and text:
+        combined = (query + " " + text).lower()
+        card = _match_intent(combined, query or "", text, snap)
+    return card
 
 
 def get_scenario_card(query: str, text: str = "") -> list[dict[str, Any]]:
-    """Match query intent to demo scenario card.
+    """Match query intent to the deterministic live-data card (fleet by default)."""
+    card = match_scenario_card(query, text)
+    if card is not None:
+        return card
+    snap = build_snapshot()
+    return _fleet_card_for((query or "").lower(), snap)
 
-    Demo flow:
-      Fleet Alert (Card 1) -> PO Confirmed (Card 2) -> Delivery Tracking (Card 5)
-                           -> Consumption (Card 3)   -> PO Confirmed (Card 2)
-                                                              -> Manager Notified (Card 4)
-      Equipment (Card 6)  -> Manager Notified (Card 4) -> Fleet Alert (Card 1)
-    """
-    q = (query + " " + text).lower()
 
-    # Card 5: Delivery Tracking — match before PO confirmed to catch "track delivery"
-    if any(
-        k in q
-        for k in [
-            "track delivery",
-            "tracking",
-            "in transit",
-            "driver",
-            "carrier",
-            "pacific express",
-            "15 min away",
-        ]
-    ):
-        store = "SFO Terminal 2" if "sfo" in q or "airport" in q else "Downtown Flagship"
-        po_match = re.search(r"PO-[A-Z0-9-]+", text)
-        po_num = po_match.group(0) if po_match else "PO-CYMBAL-8297"
-        item = "Organic Dark Roast Beans" if "dark roast" in q else "Barista Edition Oat Milk"
-        return build_delivery_tracking_card(po_num=po_num, store=store, item=item)
+def _default_store_name(snap: dict[str, Any]) -> str:
+    low = snap["low"][0] if snap["low"] else None
+    if low:
+        return low["store"]
+    return snap["stores"][0]["name"]
 
-    # Card 4: Notification Confirmed — match after delivery tracking
-    if any(
-        k in q
-        for k in [
-            "notify store manager",
-            "manager notified",
-            "alert sent",
-            "notification confirmed",
-            "sarah chen",
-            "next steps",
-        ]
-    ):
-        store = "SFO Terminal 2" if "sfo" in q or "airport" in q else "Downtown Flagship"
-        po_match = re.search(r"PO-[A-Z0-9-]+", text)
-        po_num = po_match.group(0) if po_match else "PO-CYMBAL-8297"
-        items = (
-            "Organic Dark Roast Beans (14.1%)"
-            if "dark roast" in q or "sfo" in q
-            else "Barista Oat Milk (6.2%), Espresso Blend (14.7%)"
-        )
-        return build_notification_confirmed_card(
-            store=store, po_num=po_num, items_flagged=items
-        )
 
-    # Card 2: PO Confirmed
-    if any(
-        k in q
-        for k in [
-            "purchase order",
-            "po-",
-            "po confirmed",
-            "order confirmed",
-            "order created",
-            "submitted",
-            "expedited po",
-            "18.8 kg",
-            "40.0 kg",
-        ]
-    ):
-        po_match = re.search(r"PO-[A-Z0-9-]+", text)
-        po_num = po_match.group(0) if po_match else "PO-CYMBAL-8297"
-        is_dark_roast = "dark roast" in q or "40" in q
-        item = "Organic Dark Roast Beans" if is_dark_roast else "Barista Edition Oat Milk"
-        qty = "40.0 kg" if is_dark_roast else "18.8 kg"
-        cost = "$740.00" if is_dark_roast else "$347.80"
-        store = "SFO Terminal 2" if "sfo" in q or "airport" in q else "Downtown Flagship"
-        supplier = (
-            "Pacific Coffee Distributors" if is_dark_roast else "Pacific Dairy Co."
-        )
-        return build_po_confirmation_card(
-            po_num=po_num,
-            item=item,
-            qty=qty,
-            cost=cost,
-            store=store,
-            supplier=supplier,
-        )
+def _item_from_text(snap: dict[str, Any], q: str) -> str | None:
+    for st in snap["stores"]:
+        b = find_bin(st, q)
+        if b:
+            return b["item_key"]
+    return None
 
-    # Card 3: Consumption Analysis
-    if any(
-        k in q for k in ["consumption", "velocity", "stockout", "burn rate", "analyze"]
-    ):
-        store = "SFO Terminal 2" if "sfo" in q or "airport" in q else "Downtown Flagship"
-        item = "Barista Edition Oat Milk" if "oat" in q else "Organic Dark Roast Beans"
-        return build_consumption_analysis_card(store=store, item=item)
 
-    # Card 6: Equipment Diagnostic
-    if any(
-        k in q
-        for k in [
-            "diagnostic",
-            "anomaly",
-            "anomalies",
-            "temperature",
-            "spike",
-            "equipment",
-            "health",
-            "grinder",
-            "chiller",
-            "pump",
-        ]
-    ):
-        store = "SFO Terminal 2" if "sfo" in q or "airport" in q else "Downtown Flagship"
-        return build_equipment_diagnostic_card(store=store)
+def _item_ref_from_text(snap: dict[str, Any], q: str) -> str | None:
+    """Item display name mentioned in the text (any store), else None (use shortest runway)."""
+    for st in snap["stores"]:
+        b = find_bin(st, q)
+        if b:
+            return b["item_name"]
+    return None
 
-    # Visual Chart (bonus card for chart/graph requests)
-    if any(k in q for k in ["chart", "graph", "bar chart", "visual"]):
-        store = "SFO Terminal 2" if "sfo" in q or "airport" in q else "Downtown Flagship"
-        return build_visual_chart_card(store=store)
 
-    # Card 1: Default — Fleet Inventory Telemetry
-    return build_fleet_inventory_card()
+def _item_name_from_text(snap: dict[str, Any], q: str, st: dict[str, Any] | None) -> str:
+    scope = st or next((x for x in snap["stores"] if x["name"] == _default_store_name(snap)), snap["stores"][0])
+    b = find_bin(scope, q)
+    if b:
+        return b["item_name"]
+    low = [x for x in scope["bins"] if x["status"] != "OPTIMAL"]
+    return (min(low, key=lambda x: x["level"]) if low else lowest_bin(scope))["item_name"]
