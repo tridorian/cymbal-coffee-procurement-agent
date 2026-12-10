@@ -180,4 +180,12 @@ When you delete an agent resource from Gemini Enterprise, the system may still h
   1. **Wait**: It can take 5-10 minutes for the lock to release naturally.
   2. **Bypass (Recommended for speed)**: Immediately create a new version of the authorization profile (e.g., rename `my-auth-v6` to `my-auth-v7`) and register with the new ID. Let the old one expire/be deleted later.
 
+## Production Registration & Starter Prompt Guardrails
+
+- **Use Deterministic Cloud Run URLs:** Register `<svc>-<PROJECT_NUMBER>.<region>.run.app` rather than hash-based run.app aliases so URLs remain predictable across environments.
+- **Toggle Engine Features via `engine.features`:** Update GE capabilities with `PATCH .../engines/<ENGINE_ID>?updateMask=features` (patching widget `uiSettings` is a read-only mirror and has no effect).
+- **Starter Prompts Discipline:** Keep `starterPrompts` concrete, unambiguous, and backed 1-to-1 by real agent tools (remember GE displays 3 at random). Always follow a `PATCH` with a `GET` verification pass (`--verify`).
+- **Testing Numeric-ID A2A Agents:** GE `streamAssist` cannot drive A2A agents whose IDs are numeric; run automated checks directly against `/a2a/app` and have a human verify the Gemini Enterprise UI leg.
+- **Guard Token Calls:** Wrap `gcloud auth print-access-token` with `timeout 25` in automation scripts so daily Workspace re-auth prompts fail fast instead of hanging.
+
 Presented by the skill to the user.
