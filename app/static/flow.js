@@ -3,7 +3,7 @@
 // Zero-dependency Live Agent Flow Visualizer for Cymbal Coffee Roasters.
 
 (() => {
-  const SERVICE_NODES = [
+  let SERVICE_NODES = [
     { id: "gemini", title: "Gemini 3.8 Flash", sub: "Vertex AI Reasoning" },
     { id: "sqlite_ops", title: "SQLite / Cloud SQL", sub: "12 Hubs · POs · Clauses" },
     { id: "procurement", title: "Procurement Engine", sub: "Burn Rate & PO Ledger" },
@@ -347,6 +347,10 @@
         const res = await fetch(`/api/flow?agent=${encodeURIComponent(currentAgent)}`);
         if (res.ok) payload = await res.json();
       } catch {}
+    }
+
+    if (payload && Array.isArray(payload.service_nodes) && payload.service_nodes.length > 0) {
+      SERVICE_NODES = payload.service_nodes;
     }
 
     if (payload && payload.turn && payload.source === "live") {

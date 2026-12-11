@@ -86,7 +86,7 @@ const SEED_STORES_RAW: StoreSeed[] = [
     name: "Downtown Flagship",
     region: "US West",
     number: 101,
-    manager: "Sarah Jenkins",
+    manager: "Peppermint Patty",
     budget: 18500,
     mtd: 8420.5,
     equipment: [

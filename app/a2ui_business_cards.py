@@ -150,11 +150,15 @@ def build_exec_morning_brief_card(region: str | None = None) -> list[dict[str, A
 # ---------------------------------------------------------------------------
 # 2. Store Onboarding & Equipment Provisioning
 # ---------------------------------------------------------------------------
-def build_store_onboarding_card() -> list[dict[str, Any]]:
+def build_store_onboarding_card(region: str = "all") -> list[dict[str, Any]]:
     """Track new Coffee-as-a-Service shop rollouts, equipment install & SOP QA gates."""
     snap = build_snapshot()
     theme_mode = get_theme_mode()
     rollouts = get_store_onboarding()
+    if region and region.lower() not in ("", "all"):
+        filtered = [r for r in rollouts if r.get("region", "").lower() == region.lower()]
+        if filtered:
+            rollouts = filtered
     lead = next((r for r in rollouts if int(r["stage_index"]) < 4), rollouts[0])
     active_count = sum(1 for r in rollouts if r["status"] == "ACTIVE")
     ready_count = sum(1 for r in rollouts if r["status"] == "READY_FOR_GO_LIVE")
@@ -266,11 +270,21 @@ def build_store_onboarding_card() -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 # 3. Supplier SLA & Margin Impact
 # ---------------------------------------------------------------------------
-def build_supplier_sla_card() -> list[dict[str, Any]]:
+def build_supplier_sla_card(region: str = "all") -> list[dict[str, Any]]:
     """Supplier on-time SLA %, expedite surcharge impact, and unit-cost variance."""
     snap = build_snapshot()
     theme_mode = get_theme_mode()
     suppliers = get_supplier_metrics()
+    if region and region.lower() not in ("", "all"):
+        reg_l = region.lower()
+        filtered = [
+            x for x in suppliers
+            if "all 4" in str(x.get("region_coverage", "")).lower()
+            or reg_l in str(x.get("region_coverage", "")).lower()
+            or (reg_l == "canada & northeast" and "canada" in str(x.get("region_coverage", "")).lower())
+        ]
+        if filtered:
+            suppliers = filtered
     avg_sla = round(sum(float(x["on_time_sla_pct"]) for x in suppliers) / len(suppliers), 1) if suppliers else 0.0
     total_exp = sum(float(x["monthly_expedite_usd"]) for x in suppliers)
     below = [x for x in suppliers if float(x["on_time_sla_pct"]) < 95.0]

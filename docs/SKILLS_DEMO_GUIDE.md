@@ -25,14 +25,14 @@ The **Compliance & Operations Workbench MCP Server** exposes 3 live MCP tools + 
 - `get_cymbal_skill` — fetch the live markdown rules for a skill
 - `update_cymbal_skill` — patch a rule in-session with a documented reason, bumping its version immediately
 
-### Demo Beat A: NYC SoHo Grinder (`PM-102`) Lockout Miss
+### Demo Beat A: CFIA Bilingual Check Missing for Canada & NE Hubs
 
-1. **Before (Miss):** Ask the assistant to triage `PM-102` (NYC SoHo Mazzer Burr Grinder RPM drop). If the agent dispatches a tech without mentioning the burr-hopper lockout requirement:
-2. **Patch Live:** Call `update_cymbal_skill`:
+1. **Before (Miss):** Ask the assistant to run an allergen & grinder lockout compliance check for `Montreal Old Port (#202)` or `Toronto King West (#201)`. Notice `v1.0.0` of `cymbal-equipment-sop-triage` cites US FDA/OSHA lockout steps (`CSOP-3010-4.3`) but **misses CFIA bilingual French/English lockout signage and allergen verification**.
+2. **Patch Live (Audited):** Call `update_cymbal_skill` (logs reviewer reason & semantic version bump for auditability):
    - `skill_id`: `"cymbal-equipment-sop-triage"`
-   - `added_rule`: `"For grinder RPM/thermal alerts (PM-102), require CSOP-3010-4.3 power lockout & finger-guard check before clearing burr jam."`
-   - `reason`: `"Agent dispatched tech without citing CSOP-3010-4.3 lockout."`
-3. **Re-Run (Fixed):** Re-run `get_cymbal_skill` + `lookup_equipment_sop` (`"grinder"`). Version is now `v1.1.0` and the response includes the mandatory `CSOP-3010-4.3` lockout step — zero redeploy required.
+   - `added_rule`: `"For Canada & Northeast hubs (Toronto #201, Montreal #202), verify CFIA bilingual French/English lockout signage and allergen label verification under CSOP-3510."`
+   - `reason`: `"Added missing CFIA bilingual verification rule caught during Canada & NE rollout review."`
+3. **Re-Run (Fixed):** Re-run `get_cymbal_skill` + `lookup_equipment_sop` (`"grinder"`). Version is now `v1.1.0` and the response includes both `CSOP-3010-4.3` lockout and the CFIA bilingual verification step — zero redeploy required.
 
 ### Demo Beat B: Califia Farms Expedite Margin Miss
 

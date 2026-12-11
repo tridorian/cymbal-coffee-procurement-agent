@@ -15,6 +15,16 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+SERVICE_NODES: list[dict[str, str]] = [
+    {"id": "gemini", "title": os.getenv("GEMINI_MODEL", "gemini-3.8-flash"), "sub": "Vertex AI Reasoning"},
+    {"id": "sqlite_ops", "title": "SQLite / Cloud SQL", "sub": "12 Hubs · POs · Clauses"},
+    {"id": "procurement", "title": "Procurement Engine", "sub": "Burn Rate & PO Ledger"},
+    {"id": "compliance_mcp", "title": "Compliance & SOPs", "sub": "CSOP-3510 · CSOP-3010"},
+    {"id": "ge_skills", "title": "GE Skills Catalog", "sub": "4 Playbooks + skill://"},
+    {"id": "notifications", "title": "Manager Alerts", "sub": "Store & Ops Dispatch"},
+    {"id": "bigquery_finance", "title": "BigQuery Finance", "sub": "cymbal_finance + stg_*"},
+]
+
 # Explicit mapping from ADK / A2UI / MCP / Finance tool names to visualizer node IDs.
 # The UI never guesses nodes from tool names.
 TOOL_NODES: dict[str, list[str]] = {
@@ -44,17 +54,28 @@ TOOL_NODES: dict[str, list[str]] = {
     "spend_vs_budget": ["sqlite_ops", "procurement"],
     "equipment_scan": ["sqlite_ops", "compliance_mcp"],
     "order_confirmation": ["sqlite_ops", "procurement", "notifications"],
-    # Act 2 MCP tools
+    # Act 2 MCP tools (all 21 registered tools)
+    "open_compliance_workbench": ["compliance_mcp"],
     "list_review_queue": ["compliance_mcp"],
     "open_sop_document": ["compliance_mcp"],
     "analyze_regulatory_impact": ["compliance_mcp", "gemini"],
+    "search_requirements_register": ["compliance_mcp"],
     "propose_clause_edit": ["compliance_mcp"],
     "commit_clause_revision": ["compliance_mcp", "sqlite_ops"],
     "export_recompiled_docx": ["compliance_mcp"],
+    "get_app_state": ["compliance_mcp"],
+    "reset_demo_data": ["compliance_mcp", "sqlite_ops"],
+    "list_cymbal_stores": ["sqlite_ops"],
+    "get_store_inventory_status": ["sqlite_ops", "compliance_mcp"],
+    "lookup_supplier_catalog": ["procurement", "compliance_mcp"],
+    "submit_store_purchase_order": ["sqlite_ops", "procurement"],
     "lookup_equipment_sop": ["compliance_mcp", "ge_skills"],
+    "get_fleet_operations_brief": ["sqlite_ops", "procurement"],
+    "check_onboarding_equipment_compliance": ["compliance_mcp", "sqlite_ops"],
     "list_cymbal_skills": ["ge_skills"],
     "get_cymbal_skill": ["ge_skills"],
     "update_cymbal_skill": ["ge_skills", "compliance_mcp"],
+    "render_a2ui_surface": ["compliance_mcp"],
     # Act 3 Finance AgentTool sub-agents
     "ar_collections": ["bigquery_finance"],
     "invoice_audit": ["bigquery_finance", "sqlite_ops"],
@@ -434,6 +455,7 @@ class TraceStore:
             "now": _now_iso(),
             "source": "live" if turns else "empty",
             "live": live,
+            "service_nodes": SERVICE_NODES,
             "turn": selected,
             "turns": [
                 {

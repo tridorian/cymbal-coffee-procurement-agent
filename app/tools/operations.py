@@ -105,11 +105,18 @@ def get_executive_morning_brief(region: str = "all") -> dict[str, Any]:
     history = get_monthly_spend_history(None if region.lower() in ("", "all") else region)
     maint = get_equipment_maintenance(None if region.lower() in ("", "all") else region)
     churn = get_subscription_accounts(None if region.lower() in ("", "all") else region)
+    region_list = list(regions.values())
+    total_mtd = round(sum(r["mtd_usd"] for r in region_list), 2)
+    total_budget = round(sum(r["budget_usd"] for r in region_list), 2)
     return {
         "company": "Cymbal Coffee Roasters",
         "network_scope": "650+ Coffee-as-a-Service shops (12 monitored regional hubs, 4 regions)",
         "region_filter": region,
-        "regions": list(regions.values()),
+        "region_count": len(region_list),
+        "hub_count": sum(r["hubs"] for r in region_list),
+        "mtd_spend_usd": total_mtd,
+        "budget_usd": total_budget,
+        "regions": region_list,
         "monthly_history_rows": len(history),
         "monthly_history": history,
         "open_maintenance_tickets": sum(1 for t in maint if t.get("status") == "OPEN"),
@@ -117,28 +124,44 @@ def get_executive_morning_brief(region: str = "all") -> dict[str, Any]:
     }
 
 
-def get_store_onboarding_pipeline(rollout_id: str = "all", advance: bool = False) -> dict[str, Any]:
+def get_store_onboarding_pipeline(
+    rollout_id: str = "all",
+    advance: bool = False,
+    region: str = "all",
+) -> dict[str, Any]:
     """Read or advance Coffee-as-a-Service store onboarding & equipment provisioning rollouts."""
     updated = None
     if advance and rollout_id and rollout_id.lower() != "all":
         updated = advance_store_onboarding(rollout_id)
     rollouts = get_store_onboarding()
+    if region and region.lower() not in ("", "all"):
+        rollouts = [r for r in rollouts if r.get("region", "").lower() == region.lower()]
     if rollout_id and rollout_id.lower() != "all" and not advance:
         rollouts = [r for r in rollouts if r["rollout_id"].lower() == rollout_id.lower()]
     return {
         "rollouts": rollouts,
+        "region_filter": region,
         "total_rollouts": len(rollouts),
         "updated_rollout": updated,
     }
 
 
-def get_supplier_sla_metrics() -> dict[str, Any]:
+def get_supplier_sla_metrics(region: str = "all") -> dict[str, Any]:
     """Return supplier on-time SLA %, unit-cost variance, expedite spend, and SOP compliance refs."""
     rows = get_supplier_metrics()
+    if region and region.lower() not in ("", "all"):
+        reg_l = region.lower()
+        rows = [
+            r for r in rows
+            if "all 4" in str(r.get("region_coverage", "")).lower()
+            or reg_l in str(r.get("region_coverage", "")).lower()
+            or (reg_l == "canada & northeast" and "canada" in str(r.get("region_coverage", "")).lower())
+        ]
     avg_sla = round(sum(float(r["on_time_sla_pct"]) for r in rows) / len(rows), 1) if rows else 0.0
     total_exp = round(sum(float(r["monthly_expedite_usd"]) for r in rows), 2)
     return {
         "suppliers": rows,
+        "region_filter": region,
         "average_sla_pct": avg_sla,
         "total_monthly_expedite_usd": total_exp,
         "below_target_count": sum(1 for r in rows if float(r["on_time_sla_pct"]) < 95.0),

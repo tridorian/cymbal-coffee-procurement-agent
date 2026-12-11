@@ -689,7 +689,7 @@
           "notification_confirmed"
         ],
         "must_contain_text": [
-          "Sarah Jenkins"
+          "Peppermint Patty"
         ],
         "must_not_contain_text": [
           "Sarah Chen"
@@ -1240,7 +1240,7 @@
           "Sarah Chen"
         ],
         "components_present": [],
-        "notes": "Contradiction check: DB manager for Downtown is Sarah Jenkins, not 'Sarah Chen'."
+        "notes": "Contradiction check: DB manager for Downtown is Peppermint Patty, not 'Sarah Chen'."
       }
     },
     {
