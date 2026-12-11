@@ -36,4 +36,4 @@ For completed milestones (including `actionlint`, `vars.*` WIF config, `--no-all
 ## Act 3: Multi-Agent Finance & Operations (Rebuild from Code)
 
 - [ ] **Rebuild the 6-Agent Finance & Operations Platform from Code:** Implement the Cymbal Coffee Finance & Operations team (`Accounts Receivable`, `Invoice Processing`, `Contract Compliance`, `Customer Success`, `Finance Reporting`, and `Executive Insights`) as an ADK / Agent Engine codebase with `AgentTool` orchestration, staging-table write guardrails, and native A2UI `v0.9` / `Canvas` executive cards.
-- [ ] **Live Agent Flow Visualizer (Showcase Portal Tab 5):** Implement non-blocking `app/trace.py`, `GET /api/flow`, offline `?sim=1` fixtures, and zero-dependency SVG/HTML trace & replay visualizer per [docs/AGENT_FLOW_VISUALIZER_PLAN.md](docs/AGENT_FLOW_VISUALIZER_PLAN.md).
+- [x] **Live Agent Flow Visualizer (Showcase Portal Tab 5):** Implement non-blocking `app/trace.py`, `GET /api/flow`, offline `?sim=1` fixtures, and zero-dependency SVG/HTML trace & replay visualizer per [docs/AGENT_FLOW_VISUALIZER_PLAN.md](docs/AGENT_FLOW_VISUALIZER_PLAN.md).

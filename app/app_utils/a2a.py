@@ -299,6 +299,56 @@ class CustomA2aAgentExecutor(agent_execution.AgentExecutor):
         updater = tasks.TaskUpdater(event_queue, task.id, task.context_id)
         session_id = task.context_id
 
+        from app.trace import (
+            end_step,
+            finish_turn,
+            reset_active_turn_id,
+            set_active_turn_id,
+            start_step,
+            start_turn,
+        )
+
+        trace_turn_id = start_turn("procurement", str(session_id), query)
+        trace_token = set_active_turn_id(trace_turn_id)
+        trace_state = {"status": "ok", "answer": "", "error": ""}
+
+        try:
+            await self._execute_turn(
+                updater=updater,
+                task=task,
+                session_id=str(session_id),
+                query=query,
+                active_a2ui_version=active_a2ui_version,
+                action_messages=action_messages,
+                trace_turn_id=trace_turn_id,
+                trace_state=trace_state,
+                end_step=end_step,
+                start_step=start_step,
+            )
+        finally:
+            finish_turn(
+                trace_turn_id,
+                status=trace_state["status"],
+                answer=trace_state["answer"],
+                error=trace_state["error"],
+            )
+            reset_active_turn_id(trace_token)
+
+    async def _execute_turn(
+        self,
+        *,
+        updater: tasks.TaskUpdater,
+        task: types.Task,
+        session_id: str,
+        query: str,
+        active_a2ui_version: str,
+        action_messages: list[dict] | None,
+        trace_turn_id: str,
+        trace_state: dict[str, str],
+        end_step,
+        start_step,
+    ) -> None:
+
         session = await self._runner.session_service.get_session(
             app_name=self._agent.name,
             user_id=self._user_id,
@@ -321,6 +371,22 @@ class CustomA2aAgentExecutor(agent_execution.AgentExecutor):
 
         async def _run_llm():
             if action_messages is not None:
+                for msg in action_messages:
+                    for env in ("createSurface", "beginRendering"):
+                        sid = (
+                            (msg.get(env) or {}).get("surfaceId")
+                            if isinstance(msg.get(env), dict)
+                            else None
+                        )
+                        if isinstance(sid, str):
+                            step_seq = start_step(
+                                trace_turn_id,
+                                kind="tool",
+                                name=sid,
+                                detail=f"Deterministic A2UI card: {sid}",
+                            )
+                            end_step(trace_turn_id, step_seq, status="done")
+                            break
                 return
             async for event in self._runner.run_async(
                 user_id=self._user_id, session_id=session.id, new_message=content
@@ -367,6 +433,8 @@ class CustomA2aAgentExecutor(agent_execution.AgentExecutor):
                                             ex,
                                         )
         except Exception as e:
+            trace_state["status"] = "error"
+            trace_state["error"] = str(e)
             await updater.failed(
                 message=utils.new_agent_text_message(
                     f"Task failed with error: {e!s}"
@@ -422,8 +490,10 @@ class CustomA2aAgentExecutor(agent_execution.AgentExecutor):
 
         if deterministic:
             summary = card_summary(a2ui_messages)
+            trace_state["answer"] = summary
             a2a_parts.append(types.Part(root=types.TextPart(text=summary)))
         elif llm_text:
+            trace_state["answer"] = llm_text
             a2a_parts.append(types.Part(root=types.TextPart(text=llm_text)))
 
         try:

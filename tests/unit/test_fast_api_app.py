@@ -61,6 +61,44 @@ def test_static_architecture_diagrams_served():
         assert res.content.startswith(b"\x89PNG")
 
 
+def test_flow_api_endpoints_and_static_assets():
+    """GET /api/flow, POST /api/flow/event, and flow static assets must serve cleanly."""
+    post_res = client.post(
+        "/api/flow/event",
+        json={
+            "agent": "compliance",
+            "prompt": "Check CSOP-3510 review queue",
+            "steps": [
+                {
+                    "kind": "tool",
+                    "name": "list_review_queue",
+                    "detail": "1 open flag",
+                }
+            ],
+            "answer": "Found 1 open clause.",
+            "status": "ok",
+            "session_id": "test-flow-sess",
+        },
+    )
+    assert post_res.status_code == 200
+    assert post_res.json()["agent"] == "compliance"
+
+    get_res = client.get("/api/flow?agent=compliance")
+    assert get_res.status_code == 200
+    payload = get_res.json()
+    assert payload["agent"] == "compliance"
+    assert payload["turn"]["prompt"] == "Check CSOP-3510 review queue"
+    assert len(payload["turns"]) >= 1
+
+    js_res = client.get("/static/flow.js")
+    assert js_res.status_code == 200
+    assert "initCymbalFlow" in js_res.text
+
+    fix_res = client.get("/static/fixtures/cymbal_flow_fixtures.json")
+    assert fix_res.status_code == 200
+    assert "t_cymbal_act1_brief" in fix_res.text
+
+
 def test_dashboard_api_endpoints():
     """Test dashboard data, health, and 60m default simulation API routes."""
     res_health = client.get("/health")

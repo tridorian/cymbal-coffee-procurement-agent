@@ -85,6 +85,17 @@ def main() -> int:
         )
     print("[preflight] architecture diagram PNGs & static parity: OK")
 
+    # 2d. Validate Agent Flow static JS + fixtures JSON
+    import json
+
+    flow_js = APP_DIR / "static" / "flow.js"
+    flow_fixtures = APP_DIR / "static" / "fixtures" / "cymbal_flow_fixtures.json"
+    assert flow_js.exists(), f"Missing {flow_js}"
+    assert flow_fixtures.exists(), f"Missing {flow_fixtures}"
+    parsed_fixtures = json.loads(flow_fixtures.read_text(encoding="utf-8"))
+    assert "procurement" in parsed_fixtures.get("agents", {}), "Missing procurement flow fixture"
+    print("[preflight] Agent Flow JS & fixtures: OK")
+
     # 3. Run pytest on all non-ADK unit tests
     _setup_stubs()
     import pytest
@@ -95,6 +106,7 @@ def main() -> int:
         str(REPO / "tests/unit/test_repo_hygiene.py"),
         str(REPO / "tests/unit/test_deployment_contract.py"),
         str(REPO / "tests/unit/test_check_a2ui_compat.py"),
+        str(REPO / "tests/unit/test_trace.py"),
     ]
     code = pytest.main(["-q", *test_files])
     if code != 0:

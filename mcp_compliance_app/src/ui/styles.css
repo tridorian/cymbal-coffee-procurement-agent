@@ -147,6 +147,8 @@ html,
 body {
   margin: 0;
   padding: 0;
+  width: 100%;
+  overflow-x: hidden;
   background: var(--wb-bg);
   color: var(--wb-text);
   font-family: var(--wb-font-sans);
@@ -190,17 +192,39 @@ summary:focus-visible {
 .wb-shell {
   container-type: inline-size;
   container-name: workbench;
+  width: 100%;
   min-height: 0;
   height: auto;
   display: flex;
   flex-direction: column;
+  overflow-x: hidden;
   background: var(--wb-bg);
   border-radius: var(--wb-radius-lg);
+}
+
+.wb-shell.is-constrained {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
 }
 
 .wb-shell.is-fullscreen {
   min-height: 100vh;
   border-radius: 0;
+}
+
+.wb-shell.is-constrained .wb-topbar,
+.wb-shell.is-constrained .wb-nav,
+.wb-shell.is-constrained .wb-banner {
+  flex-shrink: 0;
+}
+
+.wb-shell.is-constrained .wb-main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .wb-topbar {
@@ -1454,21 +1478,29 @@ summary:focus-visible {
    Narrow Container Query Polish
    ============================================================================ */
 
-@container workbench (max-width: 620px) {
+@container workbench (max-width: 720px) {
   .wb-topbar {
-    padding: 9px 12px;
+    padding: 8px 12px;
+    gap: 6px;
   }
 
   .wb-nav {
-    padding: 0 12px;
+    padding: 0 10px;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
   }
 
   .wb-main {
-    padding: 12px;
+    padding: 10px 12px;
   }
 
   .cert-grid {
     grid-template-columns: 1fr;
+  }
+
+  .wb-fleet {
+    padding: 12px;
   }
 }
 
@@ -1795,11 +1827,18 @@ summary:focus-visible {
 }
 
 /* Fleet Operations full view */
-.wb-fleet { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
-.wb-fleet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.wb-fleet { display: flex; flex-direction: column; gap: 10px; padding: 14px; min-width: 0; }
+.wb-shell.is-constrained .wb-fleet { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.wb-fleet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
 .wb-fleet-head-actions { display: flex; gap: 8px; }
-.wb-fleet-stores { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
-.wb-fleet-store { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 12px; text-align: left; cursor: pointer; border: 1px solid var(--wb-border); border-radius: var(--wb-radius-md); background: var(--wb-surface); color: var(--wb-text); font: inherit; }
-.wb-fleet-store.is-active { border-color: var(--wb-accent); background: var(--wb-accent-soft); }
-.wb-fleet-store-name { font-weight: 600; font-size: 13px; }
+.wb-fleet-regions { display: flex; flex-wrap: wrap; gap: 6px; }
+.wb-fleet-region-pill { border: 1px solid var(--wb-border); border-radius: 999px; background: var(--wb-surface); color: var(--wb-text-muted); padding: 3px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.wb-fleet-region-pill.is-active { background: var(--wb-accent-soft); border-color: var(--wb-accent); color: var(--wb-accent-text); }
+.wb-fleet-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.wb-fleet-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--wb-border); background: var(--wb-surface); color: var(--wb-text); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; flex-shrink: 0; }
+.wb-fleet-chip.is-active { border-color: var(--wb-accent); background: var(--wb-accent-soft); color: var(--wb-accent-text); }
+.wb-fleet-chip-pct { font-size: 11px; color: var(--wb-text-muted); }
+.wb-fleet-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.wb-fleet-dot.is-alert { background: #f59e0b; }
+.wb-fleet-dot.is-clean { background: #22c55e; }
 .wb-fleet-panel { border: 1px solid var(--wb-border); border-radius: var(--wb-radius-md); background: var(--wb-surface); padding: 12px; display: flex; flex-direction: column; gap: 6px; }

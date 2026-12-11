@@ -257,6 +257,68 @@ def a2ui_callback(
         )
 
     return None
+
+
+def _strip_part_metadata_and_trace(callback_context: CallbackContext, llm_request) -> None:
+    """Strip Part.part_metadata unsupported by Vertex AI and log model call start."""
+    try:
+        for content in getattr(llm_request, "contents", None) or []:
+            for part in getattr(content, "parts", None) or []:
+                if hasattr(part, "part_metadata") and getattr(part, "part_metadata", None) is not None:
+                    part.part_metadata = None
+    except Exception:
+        pass
+    try:
+        from app.trace import get_active_turn_id, start_step
+
+        if turn_id := get_active_turn_id():
+            seq = start_step(turn_id, kind="model", name="gemini-3.8-flash", nodes=["gemini"])
+            callback_context.state["_trace_model_seq"] = seq
+    except Exception:
+        pass
+
+
+def _after_model_trace(callback_context: CallbackContext, llm_response: LlmResponse) -> LlmResponse | None:
+    """Record model latency and token counts before A2UI normalization."""
+    try:
+        from app.trace import end_step, get_active_turn_id
+
+        turn_id = get_active_turn_id()
+        seq = callback_context.state.get("_trace_model_seq") if hasattr(callback_context, "state") else None
+        if turn_id and seq:
+            usage = getattr(llm_response, "usage_metadata", None)
+            tok_in = int(getattr(usage, "prompt_token_count", 0) or 0) if usage else 0
+            tok_out = int(getattr(usage, "candidates_token_count", 0) or 0) if usage else 0
+            end_step(turn_id, int(seq), status="done", tokens_in=tok_in, tokens_out=tok_out)
+    except Exception:
+        pass
+    return a2ui_callback(callback_context, llm_response)
+
+
+def _before_tool_trace(tool, args, tool_context) -> None:
+    try:
+        from app.trace import get_active_turn_id, start_step
+
+        if turn_id := get_active_turn_id():
+            tool_name = getattr(tool, "name", None) or str(tool)
+            seq = start_step(turn_id, kind="tool", name=tool_name)
+            if hasattr(tool_context, "state"):
+                tool_context.state[f"_trace_tool_{tool_name}"] = seq
+    except Exception:
+        pass
+
+
+def _after_tool_trace(tool, args, tool_context, tool_response) -> None:
+    try:
+        from app.trace import end_step, get_active_turn_id
+
+        turn_id = get_active_turn_id()
+        tool_name = getattr(tool, "name", None) or str(tool)
+        seq = tool_context.state.get(f"_trace_tool_{tool_name}") if hasattr(tool_context, "state") else None
+        if turn_id and seq:
+            end_step(turn_id, int(seq), status="done")
+    except Exception:
+        pass
 from app.tools import (
     analyze_consumption_patterns,
     create_purchase_order,
@@ -299,7 +361,10 @@ root_agent = Agent(
         get_subscription_churn_risk,
         lookup_equipment_sop_mapping,
     ],
-    after_model_callback=a2ui_callback,
+    before_model_callback=_strip_part_metadata_and_trace,
+    after_model_callback=_after_model_trace,
+    before_tool_callback=_before_tool_trace,
+    after_tool_callback=_after_tool_trace,
 )
 
 app = App(
