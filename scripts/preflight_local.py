@@ -96,6 +96,12 @@ def main() -> int:
     assert "procurement" in parsed_fixtures.get("agents", {}), "Missing procurement flow fixture"
     print("[preflight] Agent Flow JS & fixtures: OK")
 
+    # 2e. Verify world/bible.json cross-file consistency
+    import verify_world_data
+
+    world_summary = verify_world_data.verify_all()
+    print(f"[preflight] world/bible.json consistency: OK ({world_summary})")
+
     # 3. Run pytest on all non-ADK unit tests
     _setup_stubs()
     import pytest
@@ -107,6 +113,7 @@ def main() -> int:
         str(REPO / "tests/unit/test_deployment_contract.py"),
         str(REPO / "tests/unit/test_check_a2ui_compat.py"),
         str(REPO / "tests/unit/test_trace.py"),
+        str(REPO / "tests/unit/test_world_consistency.py"),
     ]
     code = pytest.main(["-q", *test_files])
     if code != 0:

@@ -4,8 +4,8 @@
       "label": "Act 1 · Procurement & Ops",
       "service": "cymbal-coffee-procurement-agent",
       "persona": {
-        "initials": "OM",
-        "name": "Sarah Jenkins",
+        "initials": "PP",
+        "name": "Peppermint Patty",
         "title": "Ops Lead · 12 Regional Hubs"
       },
       "turns": [
@@ -15,14 +15,14 @@
           "session_id": "demo-act1-brief",
           "prompt": "Show executive morning brief and replenish critical SF bean bins",
           "persona": {
-            "initials": "OM",
-            "name": "Sarah Jenkins",
+            "initials": "PP",
+            "name": "Peppermint Patty",
             "title": "Ops Lead · 12 Regional Hubs"
           },
           "started_at": "2026-12-10T18:00:00Z",
           "ended_at": "2026-12-10T18:00:02Z",
           "status": "ok",
-          "answer": "Executive Morning Brief ready across 4 regions (12 hubs, $50,020 MTD spend). Created expedited PO-CYMBAL-1042 for Organic Dark Roast Beans at Downtown Flagship (#101) and notified Sarah Jenkins.",
+          "answer": "Executive Morning Brief ready across 4 regions (12 hubs, $144,436 MTD spend / $231,500 budget, 62.4%). Created expedited PO-CYMBAL-1042 for Organic Dark Roast Beans at Downtown Flagship (#101) and notified Peppermint Patty.",
           "summary": {
             "duration_ms": 2180,
             "tool_calls": 4,
@@ -44,8 +44,8 @@
           "session_id": "demo-act1-pm",
           "prompt": "Show preventive maintenance queue and grinder lockout SOP",
           "persona": {
-            "initials": "OM",
-            "name": "Sarah Jenkins",
+            "initials": "PP",
+            "name": "Peppermint Patty",
             "title": "Ops Lead · 12 Regional Hubs"
           },
           "started_at": "2026-12-10T17:52:00Z",
@@ -71,8 +71,8 @@
       "label": "Act 2 · Compliance & Skills",
       "service": "cymbal-compliance-mcp",
       "persona": {
-        "initials": "EM",
-        "name": "Elena Morales",
+        "initials": "LV",
+        "name": "Lucy van Pelt",
         "title": "Compliance & Quality Lead"
       },
       "turns": [
@@ -82,8 +82,8 @@
           "session_id": "demo-act2-skills",
           "prompt": "Patch cymbal-equipment-sop-triage skill and export CSOP-3510 docx",
           "persona": {
-            "initials": "EM",
-            "name": "Elena Morales",
+            "initials": "LV",
+            "name": "Lucy van Pelt",
             "title": "Compliance & Quality Lead"
           },
           "started_at": "2026-12-10T18:05:00Z",
@@ -111,9 +111,9 @@
       "label": "Act 3 · Finance & AR (Blueprint)",
       "service": "executive-insights-agent-engine",
       "persona": {
-        "initials": "VP",
-        "name": "Jordan Ellis",
-        "title": "VP Finance & Franchise AR"
+        "initials": "CB",
+        "name": "Charlie Brown",
+        "title": "VP Finance & Franchise Ops"
       },
       "turns": [
         {
@@ -122,14 +122,14 @@
           "session_id": "demo-act3-finance",
           "prompt": "Audit overdue franchise accounts and stage credit memo for invoice discrepancy",
           "persona": {
-            "initials": "VP",
-            "name": "Jordan Ellis",
-            "title": "VP Finance & Franchise AR"
+            "initials": "CB",
+            "name": "Charlie Brown",
+            "title": "VP Finance & Franchise Ops"
           },
           "started_at": "2026-12-10T18:10:00Z",
           "ended_at": "2026-12-10T18:10:03Z",
           "status": "ok",
-          "answer": "Executive Insights synthesized 3 finance specialists: 2 at-risk franchise accounts flagged, 3-way PO-CYMBAL-* discrepancy staged in stg_credit_memos (awaiting ar.approver), and Q4 margin impact quantified.",
+          "answer": "Executive Insights synthesized 3 finance specialists: $48,200 AR >45d across 2 at-risk accounts ($106,000 MRR), $3,450 PO-CYMBAL-* invoice discrepancy staged in stg_credit_memos (<$5K ar.approver tier), and -140 bps expedite margin impact.",
           "summary": {
             "duration_ms": 2940,
             "tool_calls": 3,

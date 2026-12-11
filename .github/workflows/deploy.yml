@@ -3,6 +3,12 @@ name: Deploy to Cloud Run & Sync Gemini Enterprise
 on:
   push:
     branches: [ main ]
+    paths:
+      - 'app/**'
+      - 'Dockerfile'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
 permissions:
@@ -10,7 +16,7 @@ permissions:
 
 concurrency:
   group: deploy-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   deploy:
@@ -73,46 +79,147 @@ jobs:
           fi
 
           A2A_ENV_VARS="GOOGLE_CLOUD_PROJECT=${PROJECT_ID},GOOGLE_CLOUD_LOCATION=global,GOOGLE_GENAI_USE_VERTEXAI=true"
-          echo "Deploying IAM-only A2A backend service: ${A2A_SERVICE}"
-          gcloud run deploy "${A2A_SERVICE}" \
-            --source . \
-            --region "${REGION}" \
-            --project "${PROJECT_ID}" \
-            --memory 2Gi \
-            --cpu 2 \
-            --min-instances 0 \
-            --max-instances 3 \
-            --set-env-vars "${A2A_ENV_VARS}" \
-            --no-iap \
-            --no-allow-unauthenticated
+          IMAGE_REPO="${REGION}-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${A2A_SERVICE}"
+          IMAGE_TAG="${IMAGE_REPO}:${GITHUB_SHA}"
+          CACHE_REF="${IMAGE_REPO}:buildcache"
 
-          A2A_URL="$(gcloud run services describe "${A2A_SERVICE}" \
-            --region "${REGION}" \
-            --project "${PROJECT_ID}" \
-            --format='value(status.url)')"
-          A2A_URL="${A2A_URL%/}"
-          DEPLOYED_IMAGE="$(gcloud run services describe "${A2A_SERVICE}" \
-            --region "${REGION}" \
-            --project "${PROJECT_ID}" \
-            --format='value(spec.template.spec.containers[0].image)')"
+          echo "Building cached container image: ${IMAGE_TAG}"
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          docker buildx create --name cymbal-builder --driver docker-container --use >/dev/null
 
-          DASHBOARD_ENV_VARS="GOOGLE_CLOUD_PROJECT=${PROJECT_ID},GOOGLE_CLOUD_LOCATION=global,GOOGLE_GENAI_USE_VERTEXAI=true,BACKEND_AGENT_URL=${A2A_URL}"
-          if [ -n "${APP_URL}" ]; then
-            DASHBOARD_ENV_VARS="${DASHBOARD_ENV_VARS},APP_URL=${APP_URL}"
+          if docker buildx build \
+            --platform linux/amd64 \
+            --build-arg "COMMIT_SHA=${GITHUB_SHA}" \
+            --tag "${IMAGE_TAG}" \
+            --cache-from "type=registry,ref=${CACHE_REF}" \
+            --cache-to "type=registry,ref=${CACHE_REF},mode=max" \
+            --push .; then
+            EXISTING_A2A_URL="$(gcloud run services describe "${A2A_SERVICE}" \
+              --region "${REGION}" \
+              --project "${PROJECT_ID}" \
+              --format='value(status.url)' 2>/dev/null || true)"
+            EXISTING_A2A_URL="${EXISTING_A2A_URL%/}"
+
+            if [ -n "${EXISTING_A2A_URL}" ]; then
+              A2A_URL="${EXISTING_A2A_URL}"
+              DASHBOARD_ENV_VARS="GOOGLE_CLOUD_PROJECT=${PROJECT_ID},GOOGLE_CLOUD_LOCATION=global,GOOGLE_GENAI_USE_VERTEXAI=true,BACKEND_AGENT_URL=${A2A_URL}"
+              if [ -n "${APP_URL}" ]; then
+                DASHBOARD_ENV_VARS="${DASHBOARD_ENV_VARS},APP_URL=${APP_URL}"
+              fi
+
+              echo "Deploying ${A2A_SERVICE} and ${SERVICE} in parallel from cached image ${IMAGE_TAG}"
+              gcloud run deploy "${A2A_SERVICE}" \
+                --image "${IMAGE_TAG}" \
+                --region "${REGION}" \
+                --project "${PROJECT_ID}" \
+                --memory 2Gi \
+                --cpu 2 \
+                --min-instances 0 \
+                --max-instances 3 \
+                --set-env-vars "${A2A_ENV_VARS}" \
+                --no-iap \
+                --no-allow-unauthenticated &
+              PID_A2A=$!
+
+              gcloud run deploy "${SERVICE}" \
+                --image "${IMAGE_TAG}" \
+                --region "${REGION}" \
+                --project "${PROJECT_ID}" \
+                --memory 2Gi \
+                --cpu 2 \
+                --min-instances 0 \
+                --max-instances 3 \
+                --set-env-vars "${DASHBOARD_ENV_VARS}" \
+                --no-allow-unauthenticated &
+              PID_DASH=$!
+
+              wait "${PID_A2A}"
+              wait "${PID_DASH}"
+            else
+              echo "Initial deployment of IAM-only A2A backend service: ${A2A_SERVICE}"
+              gcloud run deploy "${A2A_SERVICE}" \
+                --image "${IMAGE_TAG}" \
+                --region "${REGION}" \
+                --project "${PROJECT_ID}" \
+                --memory 2Gi \
+                --cpu 2 \
+                --min-instances 0 \
+                --max-instances 3 \
+                --set-env-vars "${A2A_ENV_VARS}" \
+                --no-iap \
+                --no-allow-unauthenticated
+
+              A2A_URL="$(gcloud run services describe "${A2A_SERVICE}" \
+                --region "${REGION}" \
+                --project "${PROJECT_ID}" \
+                --format='value(status.url)')"
+              A2A_URL="${A2A_URL%/}"
+
+              DASHBOARD_ENV_VARS="GOOGLE_CLOUD_PROJECT=${PROJECT_ID},GOOGLE_CLOUD_LOCATION=global,GOOGLE_GENAI_USE_VERTEXAI=true,BACKEND_AGENT_URL=${A2A_URL}"
+              if [ -n "${APP_URL}" ]; then
+                DASHBOARD_ENV_VARS="${DASHBOARD_ENV_VARS},APP_URL=${APP_URL}"
+              fi
+
+              echo "Deploying browser dashboard portal service: ${SERVICE} (proxying /api/* -> ${A2A_URL})"
+              gcloud run deploy "${SERVICE}" \
+                --image "${IMAGE_TAG}" \
+                --region "${REGION}" \
+                --project "${PROJECT_ID}" \
+                --memory 2Gi \
+                --cpu 2 \
+                --min-instances 0 \
+                --max-instances 3 \
+                --set-env-vars "${DASHBOARD_ENV_VARS}" \
+                --no-allow-unauthenticated
+            fi
+
+            DEPLOYED_IMAGE="$(gcloud run services describe "${A2A_SERVICE}" \
+              --region "${REGION}" \
+              --project "${PROJECT_ID}" \
+              --format='value(spec.template.spec.containers[0].image)')"
+          else
+            echo "::warning::Buildx Artifact Registry push failed; falling back to gcloud run deploy --source ."
+            echo "Deploying IAM-only A2A backend service: ${A2A_SERVICE}"
+            gcloud run deploy "${A2A_SERVICE}" \
+              --source . \
+              --region "${REGION}" \
+              --project "${PROJECT_ID}" \
+              --memory 2Gi \
+              --cpu 2 \
+              --min-instances 0 \
+              --max-instances 3 \
+              --set-env-vars "${A2A_ENV_VARS}" \
+              --no-iap \
+              --no-allow-unauthenticated
+
+            A2A_URL="$(gcloud run services describe "${A2A_SERVICE}" \
+              --region "${REGION}" \
+              --project "${PROJECT_ID}" \
+              --format='value(status.url)')"
+            A2A_URL="${A2A_URL%/}"
+            DEPLOYED_IMAGE="$(gcloud run services describe "${A2A_SERVICE}" \
+              --region "${REGION}" \
+              --project "${PROJECT_ID}" \
+              --format='value(spec.template.spec.containers[0].image)')"
+
+            DASHBOARD_ENV_VARS="GOOGLE_CLOUD_PROJECT=${PROJECT_ID},GOOGLE_CLOUD_LOCATION=global,GOOGLE_GENAI_USE_VERTEXAI=true,BACKEND_AGENT_URL=${A2A_URL}"
+            if [ -n "${APP_URL}" ]; then
+              DASHBOARD_ENV_VARS="${DASHBOARD_ENV_VARS},APP_URL=${APP_URL}"
+            fi
+
+            # Deploy dashboard portal from the exact same image, preserving Direct IAP browser SSO
+            echo "Deploying browser dashboard portal service: ${SERVICE} (proxying /api/* -> ${A2A_URL})"
+            gcloud run deploy "${SERVICE}" \
+              --image "${DEPLOYED_IMAGE}" \
+              --region "${REGION}" \
+              --project "${PROJECT_ID}" \
+              --memory 2Gi \
+              --cpu 2 \
+              --min-instances 0 \
+              --max-instances 3 \
+              --set-env-vars "${DASHBOARD_ENV_VARS}" \
+              --no-allow-unauthenticated
           fi
-
-          # Deploy dashboard portal from the exact same image, preserving Direct IAP browser SSO
-          echo "Deploying browser dashboard portal service: ${SERVICE} (proxying /api/* -> ${A2A_URL})"
-          gcloud run deploy "${SERVICE}" \
-            --image "${DEPLOYED_IMAGE}" \
-            --region "${REGION}" \
-            --project "${PROJECT_ID}" \
-            --memory 2Gi \
-            --cpu 2 \
-            --min-instances 0 \
-            --max-instances 3 \
-            --set-env-vars "${DASHBOARD_ENV_VARS}" \
-            --no-allow-unauthenticated
 
           LIVE_URL="$(gcloud run services describe "${SERVICE}" \
             --region "${REGION}" \

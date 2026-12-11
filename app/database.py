@@ -8,6 +8,16 @@ from typing import Any
 
 DB_PATH = os.getenv("DATABASE_PATH", "/tmp/cymbal_coffee.db")
 
+def _demo_anchor_date() -> datetime.date:
+    raw = os.getenv("DEMO_ANCHOR_DATE", "").strip()
+    if raw:
+        try:
+            return datetime.date.fromisoformat(raw)
+        except ValueError:
+            pass
+    return datetime.date.today()
+
+
 STORES_SEED = [
     {
         "store_id": "downtown-flagship",
@@ -16,7 +26,7 @@ STORES_SEED = [
         "city": "San Francisco, CA",
         "address": "100 Market St",
         "status": "OPTIMAL",
-        "store_manager": "Sarah Jenkins",
+        "store_manager": "Peppermint Patty",
         "monthly_budget_usd": 18500.0,
         "month_to_date_spend_usd": 8420.50,
     },
@@ -93,7 +103,7 @@ STORES_SEED = [
         "city": "New York, NY",
         "address": "142 Mercer St",
         "status": "WARNING",
-        "store_manager": "Jordan Ellis",
+        "store_manager": "Frieda Rich",
         "monthly_budget_usd": 26000.0,
         "month_to_date_spend_usd": 21840.00,
     },
@@ -552,7 +562,7 @@ def _seed_business_tables(conn: sqlite3.Connection) -> None:
     if conn.execute("SELECT COUNT(*) FROM daily_consumption_history").fetchone()[0] == 0:
         base_beans = {"US West": 215.0, "Canada & Northeast": 168.0, "US Central": 96.0, "LATAM": 84.0}
         base_milk = {"US West": 340.0, "Canada & Northeast": 265.0, "US Central": 148.0, "LATAM": 112.0}
-        today = datetime.date(2026, 12, 10)
+        today = _demo_anchor_date()
         for day_offset in range(-13, 1):
             d_label = (today + datetime.timedelta(days=day_offset)).strftime("%b %d")
             idx = day_offset + 13
@@ -576,8 +586,8 @@ def _seed_business_tables(conn: sqlite3.Connection) -> None:
             ("ROLL-204", "Toronto Harbourfront (#204)", "Canada & Northeast", "Toronto, ON", "Espresso & Grinder Install", 1, 55, 1, 1, 0, 0, "CSOP-3120-5.2", "2026-12-18", "IN_PROGRESS"),
             ("ROLL-403", "Sao Paulo Paulista (#403)", "LATAM", "Sao Paulo, BR", "First Roast Shipment", 2, 75, 1, 1, 1, 0, "CSOP-3030-3.4", "2026-12-22", "IN_PROGRESS"),
             ("ROLL-106", "Seattle Ballard (#106)", "US West", "Seattle, WA", "Barista & SOP QA", 3, 90, 1, 1, 1, 0, "CSOP-3010-4.4", "2026-12-14", "READY_FOR_GO_LIVE"),
-            ("ROLL-303", "Miami Brickell (#303)", "US Central", "Miami, FL", "IoT Bin Kit Staging", 0, 25, 1, 0, 0, 0, "CGMP-2135-6.1", "2027-01-06", "STAGING"),
-            ("ROLL-205", "Vancouver Yaletown (#205)", "Canada & Northeast", "Vancouver, BC", "Go-Live Approved", 4, 100, 1, 1, 1, 1, "CSOP-3010-4.3", "2026-12-11", "ACTIVE"),
+            ("ROLL-303", "Dallas Uptown (#303)", "US Central", "Dallas, TX", "IoT Bin Kit Staging", 0, 25, 1, 0, 0, 0, "CGMP-2135-6.1", "2027-01-06", "STAGING"),
+            ("ROLL-205", "Vancouver Yaletown (#205)", "US West", "Vancouver, BC", "Go-Live Approved", 4, 100, 1, 1, 1, 1, "CSOP-3010-4.3", "2026-12-11", "ACTIVE"),
         ]
         conn.executemany(
             """

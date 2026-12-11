@@ -22,7 +22,7 @@ permissions:
 
 concurrency:
   group: deploy-compliance-mcp-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   deploy:
@@ -101,18 +101,47 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gcloud run deploy "${SERVICE}" \
-            --source ./mcp_compliance_app \
-            --region "${REGION}" \
-            --project "${PROJECT_ID}" \
-            --memory 1Gi \
-            --cpu 1 \
-            --min-instances 1 \
-            --max-instances 3 \
-            --no-cpu-throttling \
-            --no-iap \
-            --no-allow-unauthenticated \
-            --set-env-vars "DEMO_ALLOW_NO_OAUTH=${ALLOW_NO_OAUTH},GCP_PROJECT_ID=${PROJECT_ID}"
+          IMAGE_REPO="${REGION}-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${SERVICE}"
+          IMAGE_TAG="${IMAGE_REPO}:${GITHUB_SHA}"
+          CACHE_REF="${IMAGE_REPO}:buildcache"
+
+          echo "Building cached Compliance MCP image: ${IMAGE_TAG}"
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          docker buildx create --name cymbal-mcp-builder --driver docker-container --use >/dev/null
+
+          if docker buildx build \
+            --platform linux/amd64 \
+            --tag "${IMAGE_TAG}" \
+            --cache-from "type=registry,ref=${CACHE_REF}" \
+            --cache-to "type=registry,ref=${CACHE_REF},mode=max" \
+            --push ./mcp_compliance_app; then
+            gcloud run deploy "${SERVICE}" \
+              --image "${IMAGE_TAG}" \
+              --region "${REGION}" \
+              --project "${PROJECT_ID}" \
+              --memory 1Gi \
+              --cpu 1 \
+              --min-instances 1 \
+              --max-instances 3 \
+              --no-cpu-throttling \
+              --no-iap \
+              --no-allow-unauthenticated \
+              --set-env-vars "DEMO_ALLOW_NO_OAUTH=${ALLOW_NO_OAUTH},GCP_PROJECT_ID=${PROJECT_ID}"
+          else
+            echo "::warning::Buildx Artifact Registry push failed; falling back to gcloud run deploy --source ./mcp_compliance_app"
+            gcloud run deploy "${SERVICE}" \
+              --source ./mcp_compliance_app \
+              --region "${REGION}" \
+              --project "${PROJECT_ID}" \
+              --memory 1Gi \
+              --cpu 1 \
+              --min-instances 1 \
+              --max-instances 3 \
+              --no-cpu-throttling \
+              --no-iap \
+              --no-allow-unauthenticated \
+              --set-env-vars "DEMO_ALLOW_NO_OAUTH=${ALLOW_NO_OAUTH},GCP_PROJECT_ID=${PROJECT_ID}"
+          fi
 
           LIVE_URL="$(gcloud run services describe "${SERVICE}" \
             --region "${REGION}" \

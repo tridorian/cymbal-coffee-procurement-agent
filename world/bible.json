@@ -1,0 +1,67 @@
+{
+  "company": {
+    "name": "Cymbal Coffee Roasters",
+    "business_model": "Coffee-as-a-Service",
+    "total_shops": "650+",
+    "regions_count": 4,
+    "monitored_hubs_count": 12
+  },
+  "financial_totals": {
+    "mtd_spend_usd": 144435.5,
+    "monthly_budget_usd": 231500.0,
+    "budget_utilization_pct": 62.4,
+    "ar_overdue_45d_usd": 48200.0,
+    "at_risk_mrr_usd": 106000.0,
+    "credit_memo_approval_policy": {
+      "standard_tier_max_usd": 5000.0,
+      "standard_approver_role": "ar.approver",
+      "executive_tier_role": "vp.finance",
+      "staging_table": "stg_credit_memos"
+    }
+  },
+  "org_roster": [
+    { "id": "patty", "name": "Peppermint Patty", "department": "Store Operations", "title": "US West Operations Lead", "primary_hub": "downtown-flagship", "tenure_years": 9 },
+    { "id": "lucy", "name": "Lucy van Pelt", "department": "Quality & Compliance", "title": "Global Packaging & Food Safety Lead", "primary_hub": "hq", "tenure_years": 7 },
+    { "id": "marcie", "name": "Marcie Johnson", "department": "Regional Operations", "title": "Director, Canada & Northeast", "primary_hub": "toronto-king-west", "tenure_years": 6 },
+    { "id": "linus", "name": "Linus van Pelt", "department": "Platform Engineering", "title": "Principal Platform Engineer", "primary_hub": "hq", "tenure_years": 6 },
+    { "id": "charlie", "name": "Charlie Brown", "department": "Finance & Franchise Ops", "title": "VP Finance & Franchise Operations", "primary_hub": "hq", "tenure_years": 8 },
+    { "id": "schroeder", "name": "Schroeder", "department": "Field Service", "title": "Senior Field Service & Equipment Lead", "primary_hub": "chicago-loop", "tenure_years": 5 },
+    { "id": "snoopy", "name": "Snoopy", "department": "Roastery & Sourcing", "title": "Head of Coffee Sourcing & Roasting", "primary_hub": "mission-roastery", "tenure_years": 7 },
+    { "id": "franklin", "name": "Franklin Armstrong", "department": "Franchise Success", "title": "Franchise Partner Manager", "primary_hub": "austin-domain", "tenure_years": 5 },
+    { "id": "sally", "name": "Sally Brown", "department": "Operations Training", "title": "Operations Training & Safety Lead", "primary_hub": "union-square", "tenure_years": 4 }
+  ],
+  "hubs": [
+    { "store_id": "downtown-flagship", "store_name": "Downtown Flagship (#101)", "region": "US West", "manager": "Peppermint Patty", "monthly_budget_usd": 18500.0, "month_to_date_spend_usd": 8420.5 },
+    { "store_id": "airport-express", "store_name": "SFO Terminal 2 (#102)", "region": "US West", "manager": "Alex Rivera", "monthly_budget_usd": 22000.0, "month_to_date_spend_usd": 12650.0 },
+    { "store_id": "financial-district", "store_name": "Financial District (#103)", "region": "US West", "manager": "Marcus Vance", "monthly_budget_usd": 15000.0, "month_to_date_spend_usd": 6890.0 },
+    { "store_id": "mission-roastery", "store_name": "Mission District Roastery (#104)", "region": "US West", "manager": "Snoopy", "monthly_budget_usd": 25000.0, "month_to_date_spend_usd": 14120.0 },
+    { "store_id": "union-square", "store_name": "Union Square Cafe (#105)", "region": "US West", "manager": "Sally Brown", "monthly_budget_usd": 17500.0, "month_to_date_spend_usd": 7940.0 },
+    { "store_id": "toronto-king-west", "store_name": "Toronto King West (#201)", "region": "Canada & Northeast", "manager": "Marcie Johnson", "monthly_budget_usd": 21000.0, "month_to_date_spend_usd": 14280.0 },
+    { "store_id": "montreal-old-port", "store_name": "Montreal Old Port (#202)", "region": "Canada & Northeast", "manager": "Marc-Andre Pelletier", "monthly_budget_usd": 17500.0, "month_to_date_spend_usd": 11900.0 },
+    { "store_id": "nyc-soho-flagship", "store_name": "NYC SoHo Flagship (#203)", "region": "Canada & Northeast", "manager": "Frieda Rich", "monthly_budget_usd": 26000.0, "month_to_date_spend_usd": 21840.0 },
+    { "store_id": "chicago-loop", "store_name": "Chicago Loop (#301)", "region": "US Central", "manager": "Schroeder", "monthly_budget_usd": 19500.0, "month_to_date_spend_usd": 13650.0 },
+    { "store_id": "austin-domain", "store_name": "Austin Domain (#302)", "region": "US Central", "manager": "Franklin Armstrong", "monthly_budget_usd": 18000.0, "month_to_date_spend_usd": 10440.0 },
+    { "store_id": "mexico-city-roma", "store_name": "Mexico City Roma (#401)", "region": "LATAM", "manager": "Mateo Cruz", "monthly_budget_usd": 16500.0, "month_to_date_spend_usd": 12705.0 },
+    { "store_id": "bogota-zona-t", "store_name": "Bogota Zona T (#402)", "region": "LATAM", "manager": "Camila Rojas", "monthly_budget_usd": 15000.0, "month_to_date_spend_usd": 9600.0 }
+  ],
+  "historical_datasets": {
+    "po_invoice_ledger": [
+      { "po_id": "PO-CYMBAL-0988", "hub": "nyc-soho-flagship", "supplier": "Califia Farms Direct", "po_amount_usd": 4200.0, "invoiced_usd": 4650.0, "variance_usd": 450.0, "anomaly": "UNAPPROVED_EXPEDITE_SURCHARGE" },
+      { "po_id": "PO-CYMBAL-1012", "hub": "toronto-king-west", "supplier": "Oatly Commercial Supply", "po_amount_usd": 6800.0, "invoiced_usd": 9800.0, "variance_usd": 3000.0, "anomaly": "SHORT_SHIPMENT_OVERBILL" },
+      { "po_id": "PO-CYMBAL-1029", "hub": "downtown-flagship", "supplier": "Cymbal Artisan Roasters Direct", "po_amount_usd": 3700.0, "invoiced_usd": 3700.0, "variance_usd": 0.0, "anomaly": "NONE" },
+      { "po_id": "PO-CYMBAL-1035", "hub": "chicago-loop", "supplier": "Monin Gourmet Flavors", "po_amount_usd": 1850.0, "invoiced_usd": 1850.0, "variance_usd": 0.0, "anomaly": "NONE" }
+    ],
+    "roast_lots": [
+      { "lot_id": "LOT-2026-W48", "roast": "Organic Dark Roast Beans", "supplier": "Cymbal Artisan Roasters Direct", "hubs": ["downtown-flagship", "airport-express", "nyc-soho-flagship"], "status": "CLEARED" },
+      { "lot_id": "LOT-2026-W49", "roast": "Barista Edition Oat Milk", "supplier": "Califia Farms Direct", "hubs": ["nyc-soho-flagship", "toronto-king-west"], "status": "ON_HOLD_ALLERGEN_CHECK" }
+    ],
+    "equipment_service_history": [
+      { "ticket_id": "PM-102", "asset": "Mazzer Burr Grinder #1", "hub": "nyc-soho-flagship", "repeat_faults_6m": 3, "mtbf_days": 42, "sop_ref": "CSOP-3010-4.3" },
+      { "ticket_id": "PM-103", "asset": "La Marzocco Boiler Line B", "hub": "downtown-flagship", "repeat_faults_6m": 2, "mtbf_days": 68, "sop_ref": "CSOP-3549-4.3" }
+    ],
+    "sop_training_history": [
+      { "sop_id": "CSOP-3510", "latest_rev": "14.0", "prior_revs": ["12.0", "13.0"], "qa_owner": "Lucy van Pelt" },
+      { "sop_id": "CSOP-3010-4.3", "latest_rev": "9.2", "barista_cert_pct": 94.0, "blocked_hub": "Toronto Harbourfront (#204)", "training_owner": "Sally Brown" }
+    ]
+  }
+}
