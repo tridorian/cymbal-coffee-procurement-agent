@@ -51,7 +51,7 @@ class _PortalMockHandler(http.server.SimpleHTTPRequestHandler):
             if "list_cymbal_stores" in raw:
                 body = (
                     b'{"tool_name":"list_cymbal_stores","stores":['
-                    b'{"store_id":"downtown-flagship","store_number":"101","name":"Downtown Flagship","region":"US West","manager":"Sarah Jenkins","status":"Attention Required","mtd_spend_usd":8420,"monthly_budget_usd":18500},'
+                    b'{"store_id":"downtown-flagship","store_number":"101","name":"Downtown Flagship","region":"US West","manager":"Peppermint Patty","status":"Attention Required","mtd_spend_usd":8420,"monthly_budget_usd":18500},'
                     b'{"store_id":"airport-express","store_number":"102","name":"SFO Terminal 2","region":"US West","manager":"Alex Rivera","status":"Attention Required","mtd_spend_usd":12650,"monthly_budget_usd":22000},'
                     b'{"store_id":"toronto-king-west","store_number":"201","name":"Toronto King West","region":"Canada & Northeast","manager":"Priya Nair","status":"Attention Required","mtd_spend_usd":14280,"monthly_budget_usd":21000},'
                     b'{"store_id":"chicago-loop","store_number":"301","name":"Chicago Loop","region":"US Central","manager":"Devon Brooks","status":"Operational","mtd_spend_usd":13650,"monthly_budget_usd":19500},'

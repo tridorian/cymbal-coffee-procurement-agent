@@ -15,6 +15,20 @@ def test_dockerfile_uses_no_sync_and_port_8080():
     assert "8080" in dockerfile
 
 
+def test_dockerfile_caches_dependencies_before_app_copy():
+    """Dockerfile must install third-party deps before copying app/ and ignore non-runtime dirs."""
+    dockerfile = (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
+    idx_dep_sync = dockerfile.index("uv sync --frozen --no-dev --no-install-project")
+    idx_app_copy = dockerfile.index("COPY ./app ./app")
+    assert idx_dep_sync < idx_app_copy, (
+        "Dockerfile must install dependencies before COPY ./app ./app for layer caching"
+    )
+    dockerignore = (REPO_ROOT / ".dockerignore").read_text(encoding="utf-8")
+    assert "!README.md" in dockerignore
+    assert "docs" in dockerignore
+    assert (REPO_ROOT / "mcp_compliance_app" / ".dockerignore").exists()
+
+
 def test_deploy_workflow_contract():
     """deploy.yml must enforce memory limits, scale-to-zero, IAP-safe auth, and WIF."""
     deploy_path = REPO_ROOT / ".github" / "workflows" / "deploy.yml"
@@ -22,6 +36,9 @@ def test_deploy_workflow_contract():
     parsed = yaml.safe_load(raw)
 
     assert "deploy" in parsed["jobs"]
+    on_block = parsed.get("on", parsed.get(True, {}))
+    assert "app/**" in on_block["push"]["paths"]
+    assert parsed["concurrency"]["cancel-in-progress"] is True
     assert "--memory 2Gi" in raw or "--memory 1Gi" in raw
     assert "--min-instances 0" in raw
     assert "--no-allow-unauthenticated" in raw

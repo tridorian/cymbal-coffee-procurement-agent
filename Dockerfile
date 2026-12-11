@@ -18,11 +18,14 @@ RUN pip install --no-cache-dir uv==0.8.13
 
 WORKDIR /code
 
-COPY ./pyproject.toml ./README.md ./uv.lock* ./
+# Install third-party runtime dependencies first so code/README edits hit layer cache
+COPY ./pyproject.toml ./uv.lock* ./
+RUN uv sync --frozen --no-dev --no-install-project
 
+# Copy application code and install the local project package
+COPY ./README.md ./
 COPY ./app ./app
-
-RUN uv sync --frozen
+RUN uv sync --frozen --no-dev --no-editable
 
 ARG COMMIT_SHA=""
 ENV COMMIT_SHA=${COMMIT_SHA}
