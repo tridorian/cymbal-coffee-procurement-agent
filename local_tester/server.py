@@ -298,4 +298,4 @@ if __name__ == "__main__":
     print("  A2UI Local Tester")
     print("  Open: http://localhost:8001")
     print("=" * 60 + "\n")
-    uvicorn.run(app, host="0.0.0.0", port=8001, log_level="info")
+    uvicorn.run(app, host=os.getenv("STUDIO_HOST", "127.0.0.1"), port=8001, log_level="info")

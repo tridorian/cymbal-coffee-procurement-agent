@@ -39,8 +39,8 @@ jobs:
       GE_LOCATION: ${{ vars.GE_LOCATION || 'global' }}
       GE_MCP_COLLECTION_ID: ${{ vars.GE_MCP_COLLECTION_ID }}
       GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      CLOUD_RUN_RUNTIME_SA: ${{ vars.CLOUD_RUN_RUNTIME_SA }}
       GCP_WIF_CONFIGURED: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_SERVICE_ACCOUNT != '' }}
-      GCP_CREDENTIALS_CONFIGURED: ${{ secrets.GCP_CREDENTIALS != '' }}
       ALLOW_NO_OAUTH: ${{ inputs.allow_no_oauth || 'true' }}
     steps:
       - name: Validate deployment configuration
@@ -51,8 +51,8 @@ jobs:
             echo "::error::Missing required repository variables: GCP_PROJECT_ID and GCP_PROJECT_NUMBER must be configured."
             exit 1
           fi
-          if [ "${GCP_WIF_CONFIGURED}" != "true" ] && [ "${GCP_CREDENTIALS_CONFIGURED}" != "true" ]; then
-            echo "::error::Missing GCP authentication. Configure GCP_WORKLOAD_IDENTITY_PROVIDER + GCP_SERVICE_ACCOUNT (recommended) or secrets.GCP_CREDENTIALS."
+          if [ "${GCP_WIF_CONFIGURED}" != "true" ]; then
+            echo "::error::Missing GCP Workload Identity Federation. Configure GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_SERVICE_ACCOUNT (static SA JSON keys are disabled)."
             exit 1
           fi
           if [ "${ALLOW_NO_OAUTH}" != "true" ] && [ "${ALLOW_NO_OAUTH}" != "false" ]; then
@@ -82,17 +82,10 @@ jobs:
           npm test
 
       - name: Authenticate to Google Cloud (Workload Identity Federation)
-        if: ${{ env.GCP_WIF_CONFIGURED == 'true' }}
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed  # v2
         with:
           workload_identity_provider: '${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}'
           service_account: '${{ vars.GCP_SERVICE_ACCOUNT }}'
-
-      - name: Authenticate to Google Cloud (Credentials Fallback)
-        if: ${{ env.GCP_WIF_CONFIGURED != 'true' && env.GCP_CREDENTIALS_CONFIGURED == 'true' }}
-        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed  # v2
-        with:
-          credentials_json: '${{ secrets.GCP_CREDENTIALS }}'
 
       - name: Setup Cloud SDK
         uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f  # v2
@@ -101,6 +94,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          SA_ARGS=()
+          if [ -n "${CLOUD_RUN_RUNTIME_SA}" ]; then
+            SA_ARGS=(--service-account "${CLOUD_RUN_RUNTIME_SA}")
+          else
+            echo "::warning::CLOUD_RUN_RUNTIME_SA not configured; falling back to default Compute Engine SA (configure a dedicated least-privilege runtime SA)."
+          fi
+
           IMAGE_REPO="${REGION}-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${SERVICE}"
           IMAGE_TAG="${IMAGE_REPO}:${GITHUB_SHA}"
           CACHE_REF="${IMAGE_REPO}:buildcache"
@@ -119,6 +119,7 @@ jobs:
               --image "${IMAGE_TAG}" \
               --region "${REGION}" \
               --project "${PROJECT_ID}" \
+              ${SA_ARGS[@]+"${SA_ARGS[@]}"} \
               --memory 1Gi \
               --cpu 1 \
               --min-instances 1 \
@@ -133,6 +134,7 @@ jobs:
               --source ./mcp_compliance_app \
               --region "${REGION}" \
               --project "${PROJECT_ID}" \
+              ${SA_ARGS[@]+"${SA_ARGS[@]}"} \
               --memory 1Gi \
               --cpu 1 \
               --min-instances 1 \
@@ -161,6 +163,27 @@ jobs:
             --member="serviceAccount:service-${PROJECT_NUMBER}@gcp-sa-discoveryengine.iam.gserviceaccount.com" \
             --role="roles/run.invoker" \
             --quiet
+
+      - name: Enforce Zero-Public-Exposure IAM Guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          INVOKER_DISABLED="$(gcloud run services describe "${SERVICE}" \
+            --region "${REGION}" \
+            --project "${PROJECT_ID}" \
+            --format='value(metadata.annotations."run.googleapis.com/invoker-iam-disabled")')"
+          if [ "${INVOKER_DISABLED}" = "true" ]; then
+            echo "::error::Cloud Run service ${SERVICE} has invoker-iam-disabled=true (unauthenticated access prohibited)."
+            exit 1
+          fi
+          POLICY_JSON="$(gcloud run services get-iam-policy "${SERVICE}" \
+            --region "${REGION}" \
+            --project "${PROJECT_ID}" \
+            --format=json)"
+          if echo "${POLICY_JSON}" | jq -e '[.bindings[]? | select(.role == "roles/run.invoker") | .members[]?] | any(. == "allUsers" or . == "allAuthenticatedUsers")' >/dev/null; then
+            echo "::error::Cloud Run service ${SERVICE} grants roles/run.invoker to allUsers or allAuthenticatedUsers."
+            exit 1
+          fi
 
       - name: Verify Cloud Run Ready status, /health, and POST /mcp tools/list
         shell: bash

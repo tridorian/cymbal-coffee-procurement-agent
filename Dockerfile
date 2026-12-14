@@ -27,11 +27,18 @@ COPY ./README.md ./
 COPY ./app ./app
 RUN uv sync --frozen --no-dev --no-editable
 
+RUN useradd --system --uid 10001 --create-home appuser \
+    && chmod -R a-w /code
+
+ENV UV_CACHE_DIR=/tmp/uv-cache
+
 ARG COMMIT_SHA=""
 ENV COMMIT_SHA=${COMMIT_SHA}
 
 ARG AGENT_VERSION=0.0.0
 ENV AGENT_VERSION=${AGENT_VERSION}
+
+USER appuser
 
 EXPOSE 8080
 
