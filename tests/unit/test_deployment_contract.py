@@ -46,8 +46,24 @@ def test_deploy_workflow_contract():
     assert "IAP_ENABLED" in raw
     assert "DEPLOYED_IMAGE" in raw
     assert "--include-email" in raw
+    assert "GCP_CREDENTIALS" not in raw
+    assert "credentials_json" not in raw
+    assert "CLOUD_RUN_RUNTIME_SA" in raw
+    assert "invoker-iam-disabled" in raw
+    assert "allUsers" in raw
     assert "hackathon-y26" not in raw
     assert "922201496337" not in raw
+
+
+def test_dockerfile_runs_non_root_and_readonly_code():
+    """Root Dockerfile must run as non-root USER and lock /code read-only."""
+    dockerfile = (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "chmod -R a-w /code" in dockerfile
+    user_lines = re.findall(r"^\s*USER\s+(\S+)", dockerfile, flags=re.MULTILINE)
+    assert user_lines, "Dockerfile must declare a non-root USER"
+    assert user_lines[-1].lower() not in {"root", "0", "0:0"}, (
+        f"Dockerfile final USER must be non-root, got: {user_lines[-1]}"
+    )
 
 
 def test_dashboard_html_uses_idle_aware_polling():
@@ -104,6 +120,11 @@ def test_deploy_compliance_mcp_workflow_contract():
     assert "secretmanager.googleapis.com" in raw
     assert "hackathon-y26" not in raw
     assert "922201496337" not in raw
+    assert "GCP_CREDENTIALS" not in raw
+    assert "credentials_json" not in raw
+    assert "CLOUD_RUN_RUNTIME_SA" in raw
+    assert "invoker-iam-disabled" in raw
+    assert "allUsers" in raw
 
     uses_refs = re.findall(r"^\s*uses:\s*([^\s#]+)", raw, flags=re.MULTILINE)
     assert uses_refs, "deploy-compliance-mcp.yml must declare pinned action steps"
@@ -140,6 +161,8 @@ def test_pr_checks_includes_compliance_mcp_job():
     assert job["permissions"] == {"contents": "read"}
     assert "hackathon-y26" not in raw
     assert "922201496337" not in raw
+    assert "/builder/save" in raw
+    assert "/dev/apps/pwn/builder/save" in raw
 
 
 def test_deploy_workflow_grants_discovery_engine_access():
@@ -166,3 +189,10 @@ def test_fast_api_app_disables_adk_dev_builder():
     assert '"/builder"' in fast_api_raw
     assert '"/dev/"' in fast_api_raw
     assert "_BLOCKED_ADK_PREFIXES" in fast_api_raw
+
+
+def test_local_tester_binds_localhost():
+    """Local A2UI tester must default to 127.0.0.1 rather than 0.0.0.0."""
+    tester_raw = (REPO_ROOT / "local_tester" / "server.py").read_text(encoding="utf-8")
+    assert 'host="0.0.0.0"' not in tester_raw
+    assert "127.0.0.1" in tester_raw

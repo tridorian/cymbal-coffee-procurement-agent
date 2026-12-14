@@ -34,8 +34,8 @@ jobs:
       GE_AGENT_ID: ${{ vars.GE_AGENT_ID }}
       GE_LOCATION: ${{ vars.GE_LOCATION || 'global' }}
       GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      CLOUD_RUN_RUNTIME_SA: ${{ vars.CLOUD_RUN_RUNTIME_SA }}
       GCP_WIF_CONFIGURED: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_SERVICE_ACCOUNT != '' }}
-      GCP_CREDENTIALS_CONFIGURED: ${{ secrets.GCP_CREDENTIALS != '' }}
     steps:
       - name: Validate deployment configuration
         shell: bash
@@ -45,8 +45,8 @@ jobs:
             echo "::error::Missing required repository variables: GCP_PROJECT_ID and GCP_PROJECT_NUMBER must be configured."
             exit 1
           fi
-          if [ "${GCP_WIF_CONFIGURED}" != "true" ] && [ "${GCP_CREDENTIALS_CONFIGURED}" != "true" ]; then
-            echo "::error::Missing GCP authentication. Configure GCP_WORKLOAD_IDENTITY_PROVIDER + GCP_SERVICE_ACCOUNT (recommended) or secrets.GCP_CREDENTIALS."
+          if [ "${GCP_WIF_CONFIGURED}" != "true" ]; then
+            echo "::error::Missing GCP Workload Identity Federation. Configure GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_SERVICE_ACCOUNT (static SA JSON keys are disabled)."
             exit 1
           fi
 
@@ -54,17 +54,10 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Authenticate to Google Cloud (Workload Identity Federation)
-        if: ${{ env.GCP_WIF_CONFIGURED == 'true' }}
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
         with:
           workload_identity_provider: '${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}'
           service_account: '${{ vars.GCP_SERVICE_ACCOUNT }}'
-
-      - name: Authenticate to Google Cloud (Credentials Fallback)
-        if: ${{ env.GCP_WIF_CONFIGURED != 'true' && env.GCP_CREDENTIALS_CONFIGURED == 'true' }}
-        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
-        with:
-          credentials_json: '${{ secrets.GCP_CREDENTIALS }}'
 
       - name: Setup Cloud SDK
         uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
@@ -76,6 +69,13 @@ jobs:
           A2A_SERVICE="${SERVICE%-dashboard}-agent"
           if [ "${A2A_SERVICE}" = "${SERVICE}" ]; then
             A2A_SERVICE="${SERVICE}-a2a"
+          fi
+
+          SA_ARGS=()
+          if [ -n "${CLOUD_RUN_RUNTIME_SA}" ]; then
+            SA_ARGS=(--service-account "${CLOUD_RUN_RUNTIME_SA}")
+          else
+            echo "::warning::CLOUD_RUN_RUNTIME_SA not configured; falling back to default Compute Engine SA (configure a dedicated least-privilege runtime SA)."
           fi
 
           A2A_ENV_VARS="GOOGLE_CLOUD_PROJECT=${PROJECT_ID},GOOGLE_CLOUD_LOCATION=global,GOOGLE_GENAI_USE_VERTEXAI=true"
@@ -112,6 +112,7 @@ jobs:
                 --image "${IMAGE_TAG}" \
                 --region "${REGION}" \
                 --project "${PROJECT_ID}" \
+                ${SA_ARGS[@]+"${SA_ARGS[@]}"} \
                 --memory 2Gi \
                 --cpu 2 \
                 --min-instances 0 \
@@ -125,6 +126,7 @@ jobs:
                 --image "${IMAGE_TAG}" \
                 --region "${REGION}" \
                 --project "${PROJECT_ID}" \
+                ${SA_ARGS[@]+"${SA_ARGS[@]}"} \
                 --memory 2Gi \
                 --cpu 2 \
                 --min-instances 0 \
@@ -141,6 +143,7 @@ jobs:
                 --image "${IMAGE_TAG}" \
                 --region "${REGION}" \
                 --project "${PROJECT_ID}" \
+                ${SA_ARGS[@]+"${SA_ARGS[@]}"} \
                 --memory 2Gi \
                 --cpu 2 \
                 --min-instances 0 \
@@ -165,6 +168,7 @@ jobs:
                 --image "${IMAGE_TAG}" \
                 --region "${REGION}" \
                 --project "${PROJECT_ID}" \
+                ${SA_ARGS[@]+"${SA_ARGS[@]}"} \
                 --memory 2Gi \
                 --cpu 2 \
                 --min-instances 0 \
@@ -184,6 +188,7 @@ jobs:
               --source . \
               --region "${REGION}" \
               --project "${PROJECT_ID}" \
+              ${SA_ARGS[@]+"${SA_ARGS[@]}"} \
               --memory 2Gi \
               --cpu 2 \
               --min-instances 0 \
@@ -213,6 +218,7 @@ jobs:
               --image "${DEPLOYED_IMAGE}" \
               --region "${REGION}" \
               --project "${PROJECT_ID}" \
+              ${SA_ARGS[@]+"${SA_ARGS[@]}"} \
               --memory 2Gi \
               --cpu 2 \
               --min-instances 0 \
@@ -293,6 +299,29 @@ jobs:
               echo "::warning::Could not bind roles/iap.httpsResourceAccessor automatically (deployer SA may require roles/iap.admin); Gemini Enterprise uses IAM-only ${A2A_SERVICE} directly."
             fi
           fi
+
+      - name: Enforce Zero-Public-Exposure IAM Guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          for SVC in "${A2A_SERVICE}" "${SERVICE}"; do
+            INVOKER_DISABLED="$(gcloud run services describe "${SVC}" \
+              --region "${REGION}" \
+              --project "${PROJECT_ID}" \
+              --format='value(metadata.annotations."run.googleapis.com/invoker-iam-disabled")')"
+            if [ "${INVOKER_DISABLED}" = "true" ]; then
+              echo "::error::Cloud Run service ${SVC} has invoker-iam-disabled=true (unauthenticated access prohibited)."
+              exit 1
+            fi
+            POLICY_JSON="$(gcloud run services get-iam-policy "${SVC}" \
+              --region "${REGION}" \
+              --project "${PROJECT_ID}" \
+              --format=json)"
+            if echo "${POLICY_JSON}" | jq -e '[.bindings[]? | select(.role == "roles/run.invoker") | .members[]?] | any(. == "allUsers" or . == "allAuthenticatedUsers")' >/dev/null; then
+              echo "::error::Cloud Run service ${SVC} grants roles/run.invoker to allUsers or allAuthenticatedUsers."
+              exit 1
+            fi
+          done
 
       - name: Verify Cloud Run health and extract live agent card
         shell: bash
