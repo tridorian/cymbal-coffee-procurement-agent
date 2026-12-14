@@ -166,6 +166,12 @@ jobs:
           test "${DASH_CODE}" = "200"
           grep -q "Cymbal Coffee" /tmp/dash.html
 
+          # Verify ADK Visual Builder endpoints are disabled (404, never 200/400)
+          BUILDER_CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/builder/save)"
+          test "${BUILDER_CODE}" = "404"
+          DEV_BUILDER_CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/dev/apps/pwn/builder/save)"
+          test "${DEV_BUILDER_CODE}" = "404"
+
           # Verify app boots in IDLE mode and composable /api/operations/brief works
           curl -sf http://127.0.0.1:8080/api/dashboard/data | jq -e '.simulation.is_active == false'
           curl -sf http://127.0.0.1:8080/api/operations/brief | jq -e '(.regions | length) >= 4'

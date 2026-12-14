@@ -156,3 +156,13 @@ def test_deploy_workflow_grants_discovery_engine_access():
     assert "roles/run.invoker" in raw
     assert "roles/iap.httpsResourceAccessor" in raw
     assert "--resource-type=cloud-run" in raw
+
+
+def test_fast_api_app_disables_adk_dev_builder():
+    """Production FastAPI app must disable ADK web UI and strip /builder & /dev/ routes."""
+    fast_api_raw = (REPO_ROOT / "app" / "fast_api_app.py").read_text(encoding="utf-8")
+    assert "web=False" in fast_api_raw
+    assert "web=True" not in fast_api_raw
+    assert '"/builder"' in fast_api_raw
+    assert '"/dev/"' in fast_api_raw
+    assert "_BLOCKED_ADK_PREFIXES" in fast_api_raw
